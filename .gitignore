@@ -1,0 +1,21 @@
+# Lean 4 build outputs & dependencies
+formal/.lake/
+*.olean
+*.ilean
+*.trace
+*.hash
+
+# Python environments & bytecode
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv*/
+.pytest_cache/
+
+# Raw distributed shard intermediate outputs (aggregated in *_summary.json)
+analysis/results/*_shard_*.json
+
+# OS / editor swap files
+.DS_Store
+*.swp
+*~
