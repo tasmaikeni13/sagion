@@ -14,9 +14,9 @@ This module formalizes:
 * **Theorem 4 (Quintic FANS)**: exact algebraic factorization `1 - q(u) = (1/8)(1-u)³(8+9u+3u²)`,
   monotonicity & spectral feasibility `[μ₀, 1]` under arbitrary `k` iterates, cubic bound `≤ (5/2) e³`,
   initial growth `q(u) ≥ (5/4) u` on `[0, 1/√2]`, `K₁ + K₂` complexity bound, and MAC counts (`31 r³` & `42 r³ < 45 r³`).
-* **Theorem 10 (Stage 1B Schatten-8 Envelope)**: `‖G_n‖_op² ≤ U_8 := min 1 (‖S₂‖_F^{1/2})`,
+* **Theorem 10 (Schatten-8 Envelope)**: `‖G_n‖_op² ≤ U_8 := min 1 (‖S₂‖_F^{1/2})`,
   two-sided sharpness ratio `≤ min(r^{1/8}, srank(G)^{1/8})`, and Step-0 Gram matrix reuse identity.
-* **Theorem 11 (Stage 1B Non-Negative Denominator)**: `d_K = ∑ c_i x_i² ≥ 0` unconditionally for `u_i ≥ 0`,
+* **Theorem 11 (Non-Negative Denominator)**: `d_K = ∑ c_i x_i² ≥ 0` unconditionally for `u_i ≥ 0`,
   exact match `∑ (c_i - c_i³)` at `u_i = 1`, and concrete minimax overshoot witness where `c - c³ < 0 < c x²`.
 -/
 
@@ -225,7 +225,7 @@ theorem cubic_recurrence_power {z : ℕ → ℝ} (hz0 : ∀ j, 0 ≤ z j)
       rw [← pow_mul, pow_succ]
     linarith [hstep j]
 
-/-- **Theorem 4 Part 3 (FANS-v1 MAC Complexity vs. Muon):** -/
+/-- **Theorem 4 Part 3 (FANS MAC Complexity vs. Muon):** -/
 def fansMACs (K m r : ℕ) : ℕ :=
   2 * K * m * r ^ 2 + (3 * K - 2) * r ^ 3
 
@@ -239,7 +239,7 @@ theorem fans_mac_ffn_k3_k4 (r : ℕ) :
   unfold fansMACs muonMACs
   refine ⟨by ring, by ring, by ring⟩
 
-/-! ### Theorem 10 (Stage 1B): Certified Schatten-8 Spectral Envelope & Step-0 Reuse -/
+/-! ### Theorem 10: Certified Schatten-8 Spectral Envelope & Step-0 Reuse -/
 
 /-- Step-0 Gram reuse identity: `(S_0 / α² + μ₀² I)² = S_2 / α⁴ + 2(μ₀²/α²) S_0 + μ₀⁴ I`. -/
 theorem step0_gram_reuse {r : ℕ} (S0 : Matrix (Fin r) (Fin r) ℝ) (invAlpha2 mu0_sq : ℝ) :
@@ -333,7 +333,7 @@ theorem schatten8_tightness {r : ℕ} [NeZero r] {s : Fin r → ℝ} (hs : ∀ i
       _ ≤ smax ^ 6 * smax ^ 2 := mul_le_mul_of_nonneg_right hsum_le_srank (sq_nonneg smax)
       _ = 1 * smax ^ 8 := by ring
 
-/-! ### Theorem 11 (Stage 1B): Unconditionally Non-Negative Log-Newton Denominator -/
+/-! ### Theorem 11: Unconditionally Non-Negative Log-Newton Denominator -/
 
 /-- **Theorem 11 Part 1 (Unconditional Non-Negativity of `d_K = tr(C_K X_Kᵀ X_K)`):**
 For ANY `u_i ≥ 0` (even with `u_i > 1` overshoot!), `∑ c_i x_i² ≥ 0`. -/

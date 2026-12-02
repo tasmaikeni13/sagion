@@ -61,10 +61,10 @@ def make_plot1_fans_accuracy(p1, it1_fast):
 
     ks = [3, 4, 5]
     series = [
-        ("v0 (bf16 frob)", p1["static"], "v0_bf16_frob", "#d62728", "o-"),
+        ("FANS (Frob, bf16, quintic)", p1["static"], "v0_bf16_frob", "#d62728", "o-"),
         ("Spec + Exact Quintic", p1["static"], "spec_quintic_mixed", "#ff7f0e", "s--"),
         ("Spec + Minimax", p1["static"], "spec_minimax_mixed", "#1f77b4", "^-."),
-        ("FANS-v1 (Schatten-8 + Minimax)", it1_fast["static"], "v1_s8_mm", "#2ca02c", "D-"),
+        ("FANS (Schatten-8 + Minimax)", it1_fast["static"], "v1_s8_mm", "#2ca02c", "D-"),
     ]
     for label, rows, tag, color, fmt in series:
         meds, means, cis = [], [], []
@@ -79,7 +79,7 @@ def make_plot1_fans_accuracy(p1, it1_fast):
     ax1.set_xticks(ks)
     ax1.set_xlabel("Polynomial Iterations K")
     ax1.set_ylabel("Static LMO Relative Frobenius Error (%)")
-    ax1.set_title("Static LMO Accuracy: FANS-v0 vs FANS-v1 (n=75/pt)\nSolid = Median, Dotted = Mean")
+    ax1.set_title("Static LMO Accuracy: Normalization & Polynomial Ablation (n=75/pt)\nSolid = Median, Dotted = Mean")
     ax1.set_ylim(-1, 88)
     ax1.legend(loc="upper right", frameon=True)
 
@@ -89,9 +89,9 @@ def make_plot1_fans_accuracy(p1, it1_fast):
     w = 0.25
 
     for idx, (label, rows, tag, color) in enumerate([
-        ("v0 (bf16 frob, K=4)", p1["static"], "v0_bf16_frob", "#d62728"),
+        ("FANS (Frob, bf16, K=4)", p1["static"], "v0_bf16_frob", "#d62728"),
         ("Spec + Minimax (K=4)", p1["static"], "spec_minimax_mixed", "#1f77b4"),
-        ("FANS-v1 (S8 + Minimax, K=4)", it1_fast["static"], "v1_s8_mm", "#2ca02c"),
+        ("FANS (S8 + Minimax, K=4)", it1_fast["static"], "v1_s8_mm", "#2ca02c"),
     ]):
         meds = []
         for sp in spectra:
@@ -116,13 +116,13 @@ def make_plot2_online_tracking(p1, it1_fast, it1_full):
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.2, 4.5))
 
     configs = [
-        ("v0 bf16\nK=4", p1["online"], lambda r: r["tag"] == "v0_bf16_frob_K4", "#d62728"),
-        ("v0 bf16\nK=5", p1["online"], lambda r: r["tag"] == "v0_bf16_frob_K5", "#ff7f0e"),
-        ("v1 MXU\nK=3", it1_fast["online"], lambda r: r["K"] == 3, "#17becf"),
-        ("v1 MXU\nK=4", it1_fast["online"], lambda r: r["K"] == 4, "#1f77b4"),
-        ("v1 MXU\nK=5", it1_fast["online"], lambda r: r["K"] == 5, "#2ca02c"),
-        ("v1 fp32\nK=4", it1_full["online"], lambda r: r["K"] == 4, "#9467bd"),
-        ("v1 fp32\nK=5", it1_full["online"], lambda r: r["K"] == 5, "#2ca02c"),
+        ("Frob bf16\nK=4", p1["online"], lambda r: r["tag"] == "v0_bf16_frob_K4", "#d62728"),
+        ("Frob bf16\nK=5", p1["online"], lambda r: r["tag"] == "v0_bf16_frob_K5", "#ff7f0e"),
+        ("FANS MXU\nK=3", it1_fast["online"], lambda r: r["K"] == 3, "#17becf"),
+        ("FANS MXU\nK=4", it1_fast["online"], lambda r: r["K"] == 4, "#1f77b4"),
+        ("FANS MXU\nK=5", it1_fast["online"], lambda r: r["K"] == 5, "#2ca02c"),
+        ("FANS fp32\nK=4", it1_full["online"], lambda r: r["K"] == 4, "#9467bd"),
+        ("FANS fp32\nK=5", it1_full["online"], lambda r: r["K"] == 5, "#2ca02c"),
     ]
 
     labels, lmo_m, lmo_ci, lam_m, lam_ci, colors = [], [], [], [], [], []
@@ -143,7 +143,7 @@ def make_plot2_online_tracking(p1, it1_fast, it1_full):
     ax1.set_xticklabels(labels, fontsize=8.5)
     ax1.set_ylabel("Mean Online LMO Error (%)")
     ax1.set_ylim(0, 76)
-    ax1.set_title("2000-Step Online Warm-Start LMO Error\n(Note: power1 init crashed with NaNs in Stage 1A)")
+    ax1.set_title("2000-Step Online Warm-Start LMO Error\n(0 NaNs with Schatten-8; 1-step power-init diverges)")
     for xi, val, ci in zip(x, lmo_m, lmo_ci):
         ax1.text(xi, val + ci + 1.2, f"{val:.2f}%", ha="center", va="bottom", fontsize=8)
 
@@ -153,7 +153,7 @@ def make_plot2_online_tracking(p1, it1_fast, it1_full):
     ax2.set_ylabel("Mean Multiplier Error |λ - λ*| / λ* (%)")
     ax2.set_yscale("log")
     ax2.set_ylim(0.03, 750)
-    ax2.set_title("Online Dual Multiplier λ* Tracking Error (Log Scale)\nStage 1A 137–322% drift -> Stage 1B 0.04–0.59%")
+    ax2.set_title("Online Dual Multiplier λ* Tracking Error (Log Scale)\nSchatten-8 + Minimax Achieves 0.04–0.59% Error at K=4,5")
     for xi, val, ci in zip(x, lam_m, lam_ci):
         top = max(val, val + ci)
         ax2.text(xi, top * 1.22, f"{val:.2f}%", ha="center", va="bottom", fontsize=8)
@@ -190,9 +190,9 @@ def make_plot3_task1_quadratics(it3, it2):
     r_labels = ["Stationary Low-SNR", "Annealing SNR", "Heavy-Tailed Noise", "Shifting Subspace"]
 
     opts = [
-        ("FANS-v1 (c=0.05)", "it3", dict(opt_name="fans_v1", cfg_c_budget=0.05), "#2ca02c"),
-        ("Ada-SAGION (wide)", "it3", dict(opt_name="ada_sagion_wide"), "#17becf"),
-        ("Ada-SAGION (bal)", "it3", dict(opt_name="ada_sagion_bal"), "#1f77b4"),
+        ("SAGION (c=0.05)", "it3", dict(opt_name="fans_v1", cfg_c_budget=0.05), "#2ca02c"),
+        ("SAGION (adap. wide)", "it3", dict(opt_name="ada_sagion_wide"), "#17becf"),
+        ("SAGION (adap. bal)", "it3", dict(opt_name="ada_sagion_bal"), "#1f77b4"),
         ("Fixed-Ridge (λ̃=0.15)", "it2", dict(opt_name="fixed_ridge", cfg_tilde_lam=0.15), "#8c564b"),
         ("F-Muon (ω=0.25)", "it3", dict(opt_name="fmuon"), "#9467bd"),
         ("AdamW", "it3", dict(opt_name="adamw"), "#7f7f7f"),
@@ -233,10 +233,10 @@ def make_plot4_task2_swiglu(it3):
         ("Muon-NS5", dict(opt_name="muon_ns5"), "#d62728", "o--"),
         ("Muon-PE5", dict(opt_name="muon_pe5"), "#ff7f0e", "s--"),
         ("F-Muon (ω=0.25)", dict(opt_name="fmuon"), "#9467bd", "^:"),
-        ("FANS-v1 (c=0.35, K=4)", dict(opt_name="fans_v1", cfg_c_budget=0.35, cfg_K=4, cfg_wall_matched=None), "#17becf", "P-"),
-        ("FANS-v1 (c=0.80, K=3)", dict(opt_name="fans_v1", cfg_c_budget=0.8, cfg_K=3, cfg_wall_matched=None), "#1f77b4", "*-"),
-        ("Ada-SAGION (wide)", dict(opt_name="ada_sagion_wide"), "#2ca02c", "D-"),
-        ("Ada-SAGION (bal)", dict(opt_name="ada_sagion_bal"), "#006400", "v-"),
+        ("SAGION (c=0.35, K=4)", dict(opt_name="fans_v1", cfg_c_budget=0.35, cfg_K=4, cfg_wall_matched=None), "#17becf", "P-"),
+        ("SAGION (c=0.80, K=3)", dict(opt_name="fans_v1", cfg_c_budget=0.8, cfg_K=3, cfg_wall_matched=None), "#1f77b4", "*-"),
+        ("SAGION (adap. wide)", dict(opt_name="ada_sagion_wide"), "#2ca02c", "D-"),
+        ("SAGION (adap. bal)", dict(opt_name="ada_sagion_bal"), "#006400", "v-"),
         ("AdamW (diagonal baseline)", dict(opt_name="adamw"), "#555555", "x:"),
     ]
 
@@ -254,7 +254,7 @@ def make_plot4_task2_swiglu(it3):
     ax1.set_xticklabels([str(w) for w in widths])
     ax1.set_xlabel("Model Width d (aspect=4:1, μP scaled)")
     ax1.set_ylabel("Final Validation Loss (95% CI, n=12)")
-    ax1.set_title("Task 2: SwiGLU μP Width Scaling\n(Ada-SAGION ranks #1 among all matrix optimizers at all widths)")
+    ax1.set_title("Task 2: SwiGLU μP Width Scaling\n(Adaptive SAGION ranks #1 among all matrix optimizers at all widths)")
     ax1.legend(loc="upper left", fontsize=7.8, frameon=True)
 
     # Right: compute-matched vs step-matched at d=2048
@@ -263,10 +263,10 @@ def make_plot4_task2_swiglu(it3):
     bar_specs = [
         ("Muon-NS5\n(330 steps)", find_row(it3["rows"], mode="task2_mlp_mup", arch="swiglu", d=2048, opt_name="muon_ns5"), 330 * e2e["muon_ns5__"] / 1000.0, "#d62728"),
         ("Muon-PE5\n(330 steps)", find_row(it3["rows"], mode="task2_mlp_mup", arch="swiglu", d=2048, opt_name="muon_pe5"), 330 * e2e["muon_pe5__"] / 1000.0, "#ff7f0e"),
-        ("FANS-v1 c=0.35 K=4\n(330 steps)", find_row(it3["rows"], mode="task2_mlp_mup", arch="swiglu", d=2048, opt_name="fans_v1", cfg_c_budget=0.35, cfg_K=4, cfg_wall_matched=None), 330 * e2e["fans_v1_4_0.35"] / 1000.0, "#17becf"),
-        ("Ada-SAGION wide\n(330 steps, K=4)", find_row(it3["rows"], mode="task2_mlp_mup", arch="swiglu", d=2048, opt_name="ada_sagion_wide"), 330 * e2e["ada_sagion_bal_4_"] / 1000.0, "#2ca02c"),
-        ("FANS-v1 c=0.35 K=3\n(400 wall-matched)", find_row(it3["rows"], mode="task2_mlp_mup", arch="swiglu", d=2048, opt_name="fans_v1", cfg_c_budget=0.35, cfg_K=3, cfg_wall_matched=True), 400 * e2e["fans_v1_3_0.35"] / 1000.0, "#1f77b4"),
-        ("FANS-v1 c=0.80 K=3\n(400 wall-matched)", find_row(it3["rows"], mode="task2_mlp_mup", arch="swiglu", d=2048, opt_name="fans_v1", cfg_c_budget=0.8, cfg_K=3, cfg_wall_matched=True), 400 * e2e["fans_v1_3_0.8"] / 1000.0, "#004c99"),
+        ("SAGION c=0.35 K=4\n(330 steps)", find_row(it3["rows"], mode="task2_mlp_mup", arch="swiglu", d=2048, opt_name="fans_v1", cfg_c_budget=0.35, cfg_K=4, cfg_wall_matched=None), 330 * e2e["fans_v1_4_0.35"] / 1000.0, "#17becf"),
+        ("SAGION adap. wide\n(330 steps, K=4)", find_row(it3["rows"], mode="task2_mlp_mup", arch="swiglu", d=2048, opt_name="ada_sagion_wide"), 330 * e2e["ada_sagion_bal_4_"] / 1000.0, "#2ca02c"),
+        ("SAGION c=0.35 K=3\n(400 wall-matched)", find_row(it3["rows"], mode="task2_mlp_mup", arch="swiglu", d=2048, opt_name="fans_v1", cfg_c_budget=0.35, cfg_K=3, cfg_wall_matched=True), 400 * e2e["fans_v1_3_0.35"] / 1000.0, "#1f77b4"),
+        ("SAGION c=0.80 K=3\n(400 wall-matched)", find_row(it3["rows"], mode="task2_mlp_mup", arch="swiglu", d=2048, opt_name="fans_v1", cfg_c_budget=0.8, cfg_K=3, cfg_wall_matched=True), 400 * e2e["fans_v1_3_0.8"] / 1000.0, "#004c99"),
     ]
     bx = np.arange(len(bar_specs))
     b_vals = [b[1]["final_val_stats"]["mean"] for b in bar_specs]
@@ -298,11 +298,11 @@ def make_plot5_task3_transformer(it3):
         ("Muon-NS5", dict(opt_name="muon_ns5"), "#d62728"),
         ("Muon-PE5", dict(opt_name="muon_pe5"), "#ff7f0e"),
         ("F-Muon (ω=0.25)", dict(opt_name="fmuon"), "#9467bd"),
-        ("FANS-v1 (c=0.35, K=3)", dict(opt_name="fans_v1", cfg_c_budget=0.35, cfg_K=3), "#17becf"),
-        ("FANS-v1 (c=0.80, K=3)", dict(opt_name="fans_v1", cfg_c_budget=0.8, cfg_K=3), "#1f77b4"),
-        ("FANS-v1 (c=0.85, K=4)", dict(opt_name="fans_v1", cfg_c_budget=0.85, cfg_K=4), "#004c99"),
-        ("Ada-SAGION (bal, c_min=0.25)", dict(opt_name="ada_sagion_bal"), "#2ca02c"),
-        ("Ada-SAGION (wide, c_min=0.05)", dict(opt_name="ada_sagion_wide"), "#98df8a"),
+        ("SAGION (c=0.35, K=3)", dict(opt_name="fans_v1", cfg_c_budget=0.35, cfg_K=3), "#17becf"),
+        ("SAGION (c=0.80, K=3)", dict(opt_name="fans_v1", cfg_c_budget=0.8, cfg_K=3), "#1f77b4"),
+        ("SAGION (c=0.85, K=4)", dict(opt_name="fans_v1", cfg_c_budget=0.85, cfg_K=4), "#004c99"),
+        ("SAGION (adap., c_min=0.25)", dict(opt_name="ada_sagion_bal"), "#2ca02c"),
+        ("SAGION (adap., c_min=0.05)", dict(opt_name="ada_sagion_wide"), "#98df8a"),
         ("AdamW", dict(opt_name="adamw"), "#7f7f7f"),
     ]
     x = np.arange(len(opts))
@@ -337,7 +337,7 @@ def make_plot5_task3_transformer(it3):
     ax2.set_xticklabels([o[0] for o in opts], rotation=28, ha="right", fontsize=8)
     ax2.set_ylim(0.062, 0.075)
     ax2.set_ylabel("Validation Loss (Lower is Better)")
-    ax2.set_title("Task 3 Noisy Transformer (d=256, noise=2.0)\nFANS-v1(c=0.85) & Ada-SAGION(wide) tie Muon")
+    ax2.set_title("Task 3 Noisy Transformer (d=256, noise=2.0)\nSAGION (c=0.85 & adaptive) ties Muon")
 
     fig.tight_layout()
     out = os.path.join(PLOTS_DIR, "task3_transformer_tpu.png")
@@ -355,9 +355,9 @@ def make_plot6_tpu_latency(it1_fast, it3):
 
     methods = [
         ("Muon-PE5 (bf16)", "Muon-PolarExp5-bf16", "#ff7f0e"),
-        ("FANS-v1 K=3 (MXU)", "FANS-v1-K3-fastMXU", "#2ca02c"),
-        ("FANS-v1 K=4 (MXU)", "FANS-v1-K4-fastMXU", "#1f77b4"),
-        ("FANS-v1 K=5 (MXU)", "FANS-v1-K5-fastMXU", "#9467bd"),
+        ("FANS K=3 (MXU)", "FANS-v1-K3-fastMXU", "#2ca02c"),
+        ("FANS K=4 (MXU)", "FANS-v1-K4-fastMXU", "#1f77b4"),
+        ("FANS K=5 (MXU)", "FANS-v1-K5-fastMXU", "#9467bd"),
     ]
     x = np.arange(len(shapes))
     w = 0.2
@@ -379,13 +379,13 @@ def make_plot6_tpu_latency(it1_fast, it3):
     # Right: E2E SwiGLU JIT compiled step time
     e2e_rows = [r for r in it3["rows"] if r["mode"] == "e2e_bench"]
     order = [
-        ("FANS-v1\nK=3, c=0.80", "fans_v1", {"c_budget": 0.8, "K": 3}, "#2ca02c"),
-        ("FANS-v1\nK=3, c=0.35", "fans_v1", {"c_budget": 0.35, "K": 3}, "#17becf"),
+        ("SAGION\nK=3, c=0.80", "fans_v1", {"c_budget": 0.8, "K": 3}, "#2ca02c"),
+        ("SAGION\nK=3, c=0.35", "fans_v1", {"c_budget": 0.35, "K": 3}, "#17becf"),
         ("Muon-PE5\nK=5", "muon_pe5", {}, "#ff7f0e"),
         ("Muon-NS5\nK=5", "muon_ns5", {}, "#d62728"),
         ("F-Muon\nK=5, ω=0.25", "fmuon", {"omega": 0.25}, "#9467bd"),
-        ("FANS-v1\nK=4, c=0.35", "fans_v1", {"c_budget": 0.35, "K": 4}, "#1f77b4"),
-        ("Ada-SAGION\nK=4, bal", "ada_sagion_bal", {"c_min": 0.25, "c_max": 0.85, "K": 4, "rho_half": 0.025}, "#006400"),
+        ("SAGION\nK=4, c=0.35", "fans_v1", {"c_budget": 0.35, "K": 4}, "#1f77b4"),
+        ("SAGION\nK=4, adap.", "ada_sagion_bal", {"c_min": 0.25, "c_max": 0.85, "K": 4, "rho_half": 0.025}, "#006400"),
     ]
     e_lbls, e_meds, e_cols = [], [], []
     for lbl, name, cfg, col in order:
@@ -450,7 +450,7 @@ def make_plot7_mup_and_thm12(p5):
     )
     ax2.set_xlabel("Signal-to-Noise Ratio (SNR = ||g_bar||^2 / ν^2)")
     ax2.set_ylabel("Unbiased Coherence E[<G_t, M_{t-1}>]")
-    ax2.set_title("Theorem 12 Verification: Unbiased Signal Coherence\n& Persistence/Lipschitz Guarantees")
+    ax2.set_title("Theorem 12 Verification: Unbiased Signal Coherence\n& Adaptive SAGION Persistence/Lipschitz Guarantees")
     ax2.legend(loc="lower right", frameon=True)
 
     fig.tight_layout()

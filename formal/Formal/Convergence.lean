@@ -2,8 +2,8 @@ import Formal.DualityLMO
 import Mathlib.Tactic
 
 /-!
-# Geometry-Adaptive Smoothness, Non-Convex Convergence, Weight Decay, and Ada-SAGION
-(Lemma 1, Theorems 6, 7, 8, and Stage 1B Theorem 12)
+# Geometry-Adaptive Smoothness, Non-Convex Convergence, Weight Decay, and Adaptive SAGION
+(Lemma 1, Theorems 6, 7, 8, and Theorem 12)
 
 This module formalizes:
 * **Lemma 1 (`lemma1_smoothness_tightening`)**: `L_κ ≤ min (γ(κ)² L_op, β(r, κ)² L_F)`.
@@ -15,7 +15,7 @@ This module formalizes:
 * **Theorem 8 (`theorem8_fw_invariant`, `theorem8_fw_norm_bounds`, `theorem8_fw_gap_general`,
   `theorem8_fw_optimal_rate`)**:
   strict joint spectral & Frobenius invariants (`W_t ∈ R B_κ`) and `O(T^{-1/4})` Frank–Wolfe gap rate.
-* **Theorem 12 (Stage 1B `Ada-SAGION`)**:
+* **Theorem 12 (Adaptive SAGION)**:
   unbiased coherence `E⟨G_t, M_{t-1}⟩ = ‖ḡ‖²`, persistence SNR law `(SNR + α/(2-α)) / (SNR + 1)`,
   calibrated map range `[c_min, c_max]`, exact Lipschitz bound `(c_max - c_min) / ρ_{1/2}`,
   and nested convexity preservation `B_{κ₁} ⊆ B_{κ₂}`.
@@ -472,7 +472,7 @@ theorem theorem8_fw_gap_general (T : ℕ) (hT : 0 < T)
         field_simp [hγ0.ne', hT_pos.ne', hα0.ne']; ring
     _ ≤ _ := by linarith
 
-/-! ### Theorem 12 (Stage 1B): Ada-SAGION Coherence, SNR Ratio & Adaptive Feasibility -/
+/-! ### Theorem 12: Adaptive SAGION Coherence, SNR Ratio & Adaptive Feasibility -/
 
 /-- Calibrated signed-correlation budget ratio map `Φ_ada(ρ) = c_min + (c_max - c_min) ρ₊ / (ρ₊ + ρ_{1/2})`. -/
 def adaBudgetMap (c_min c_max rho_half ρ : ℝ) : ℝ :=
