@@ -15,6 +15,15 @@ __pycache__/
 # Raw distributed shard intermediate outputs (aggregated in *_summary.json)
 analysis/results/*_shard_*.json
 
+# Large data, checkpoints, and logs
+data/
+checkpoints/
+logs/
+*.bin
+*.parquet
+*.msgpack
+*.orbax*
+
 # OS / editor swap files
 .DS_Store
 *.swp
