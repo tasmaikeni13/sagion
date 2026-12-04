@@ -150,14 +150,13 @@ def make_splash_kernel(cfg: LlamaConfig):
     return sa.make_splash_mha_single_device(mask=mask, block_sizes=bs)
 
 
-def llama_forward_loss(
+def llama_forward_logits(
     params: dict[str, Any],
     tokens_in: jax.Array,   # [B, T] int32/uint16
-    targets: jax.Array,     # [B, T] int32/uint16
     cfg: LlamaConfig,
     splash_kernel: Any | None = None,
 ) -> jax.Array:
-    """Compute mean cross-entropy loss in fp32 over [B, T]."""
+    """Compute next-token logits [B, T, vocab_size] in fp32."""
     aux = params["aux"]
     attn_mats = params["attn_mats"]  # [L, 4, d, d]
     mlp_mats = params["mlp_mats"]    # [L, 3, d_ff, d]
@@ -225,8 +224,18 @@ def llama_forward_loss(
 
     x_final, _ = jax.lax.scan(block_fn, x, layer_xs)
     x_normed = rms_norm(x_final, aux["final_norm"], cfg.rms_eps, out_dtype=jnp.bfloat16)
-    logits = jnp.matmul(x_normed, aux["lm_head"].astype(jnp.bfloat16), preferred_element_type=jnp.float32)
+    return jnp.matmul(x_normed, aux["lm_head"].astype(jnp.bfloat16), preferred_element_type=jnp.float32)
 
+
+def llama_forward_loss(
+    params: dict[str, Any],
+    tokens_in: jax.Array,   # [B, T] int32/uint16
+    targets: jax.Array,     # [B, T] int32/uint16
+    cfg: LlamaConfig,
+    splash_kernel: Any | None = None,
+) -> jax.Array:
+    """Compute mean cross-entropy loss in fp32 over [B, T]."""
+    logits = llama_forward_logits(params, tokens_in, cfg, splash_kernel=splash_kernel)
     m = jnp.max(logits, axis=-1)
     lse = m + jnp.log(jnp.sum(jnp.exp(logits - m[..., None]), axis=-1))
     tgt_logits = jnp.take_along_axis(logits, targets.astype(jnp.int32)[..., None], axis=-1)[..., 0]

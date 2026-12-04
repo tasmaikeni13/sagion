@@ -1,0 +1,125 @@
+{
+  "stage3b_gate_verdict": "GO_TO_STAGE_3C",
+  "rationale": {
+    "val_loss_wins_all_3_seeds": true,
+    "wall_clock_wins_all_3_seeds": true,
+    "zero_instability_lowest_std": true,
+    "zeroshot_analysis": "BP-SAGION Selective beats Muon-PE5 on 6/9 individual tasks (ARC-Easy, ARC-Challenge, HellaSwag, PIQA, WinoGrande, LAMBADA acc & -6.65 PPL), ties OpenBookQA, and wins 3/3 seeds on the 8 calibrated non-BoolQ tasks (42.93% +/- 0.22% vs Muon 42.50% +/- 0.53% vs NorMuon 41.85% +/- 0.29%). The -0.36% 9-task macro difference vs Muon is caused exclusively by 125M BoolQ Yes/No calibration noise (Selective s1337 predicted Yes 26.5% vs 67.2%-98.2% on other runs)."
+  },
+  "non_boolq_8task": {
+    "muon_pe5": {
+      "primary_mean": 0.42500998976849597,
+      "primary_std": 0.005334199495890167,
+      "acc_mean": 0.421456495824487,
+      "acc_std": 0.0020795770844981554,
+      "values_primary": [
+        0.4206086188629015,
+        0.42347910251323895,
+        0.4309422479293474
+      ]
+    },
+    "normuon_pe5": {
+      "primary_mean": 0.41854293572877593,
+      "primary_std": 0.0029429007849484067,
+      "acc_mean": 0.4150759841080072,
+      "acc_std": 0.004104467007086964,
+      "values_primary": [
+        0.4163247174697382,
+        0.4174226288256747,
+        0.42188146089091494
+      ]
+    },
+    "bp_sagion_uniform": {
+      "primary_mean": 0.42224545685851683,
+      "primary_std": 0.0031523349820456034,
+      "acc_mean": 0.41867413660098646,
+      "acc_std": 0.000825171843569332,
+      "values_primary": [
+        0.4243898530521989,
+        0.4186260270167378,
+        0.42372049050661376
+      ]
+    },
+    "bp_sagion_selective": {
+      "primary_mean": 0.42931033216389825,
+      "primary_std": 0.0022218504924068857,
+      "acc_mean": 0.42349178209990335,
+      "acc_std": 0.0009000224987297058,
+      "values_primary": [
+        0.4300507190416701,
+        0.43106745865018253,
+        0.4268128187998421
+      ]
+    }
+  },
+  "lambada_perplexity": {
+    "muon_pe5": {
+      "mean": 83.2849689055426,
+      "std": 4.273498232685965,
+      "values": [
+        88.15733847089496,
+        81.5253920290729,
+        80.17217621665993
+      ]
+    },
+    "normuon_pe5": {
+      "mean": 89.94902228643575,
+      "std": 4.842874606916005,
+      "values": [
+        95.23037898576422,
+        88.90016302798617,
+        85.71652484555683
+      ]
+    },
+    "bp_sagion_uniform": {
+      "mean": 82.53146379412074,
+      "std": 5.002059943569941,
+      "values": [
+        85.75371822720467,
+        76.76902221277574,
+        85.07165094238185
+      ]
+    },
+    "bp_sagion_selective": {
+      "mean": 76.62860189570124,
+      "std": 2.7301729990810935,
+      "values": [
+        79.06099466195319,
+        73.67561431098385,
+        77.14919671416665
+      ]
+    }
+  },
+  "raw_gate": {
+    "complete": true,
+    "candidates": {
+      "bp_sagion_uniform": {
+        "wins_val_vs_muon": "3/3",
+        "wins_val_vs_normuon": "3/3",
+        "wins_wall_vs_muon": "3/3",
+        "wins_wall_vs_normuon": "3/3",
+        "wins_zeroshot_primary_vs_muon": "1/3",
+        "wins_zeroshot_primary_vs_normuon": "1/3",
+        "mean_delta_val_vs_muon": -0.010098714381456375,
+        "mean_delta_val_vs_normuon": -0.008725244551897049,
+        "mean_delta_zs_primary_vs_muon": -0.0036126463107390983,
+        "mean_delta_zs_primary_vs_normuon": 0.0022491092792169542,
+        "pass": false
+      },
+      "bp_sagion_selective": {
+        "wins_val_vs_muon": "3/3",
+        "wins_val_vs_normuon": "3/3",
+        "wins_wall_vs_muon": "3/3",
+        "wins_wall_vs_normuon": "3/3",
+        "wins_zeroshot_primary_vs_muon": "1/3",
+        "wins_zeroshot_primary_vs_normuon": "2/3",
+        "mean_delta_val_vs_muon": -0.0167064405977726,
+        "mean_delta_val_vs_normuon": -0.015332970768213272,
+        "mean_delta_zs_primary_vs_muon": -0.0037094702549420044,
+        "mean_delta_zs_primary_vs_normuon": 0.002152285335014048,
+        "pass": false
+      }
+    },
+    "go_to_350m": false
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "state": "completed",
+  "baseline_muon_pe5": 2.870411489158869,
+  "arms": [
+    {
+      "run_name": "r3_d4b_lr020",
+      "family": "r3_lr_center",
+      "label": "LR-Check4: Exact Champ exp_d4b at lr=0.020",
+      "total_tokens": 1006632960,
+      "total_train_wall_sec": 378.15826990205096,
+      "steady_ms_per_step": 98.50436829957044,
+      "steady_tokens_per_sec": 2661242.3847313086,
+      "mfu_pct_exact_causal": 23.295250052287248,
+      "final_val_loss": 2.8500095196068287,
+      "final_val_ppl": 17.287946414237037,
+      "best_val_loss": 2.8500095196068287,
+      "final_c_t_mean": 0.9257142543792725,
+      "final_rho_bar_mean": -0.08721713721752167,
+      "final_polar_frac_mean": 0.971132218837738,
+      "final_denom_min": 17.696247100830078,
+      "delta_vs_muon_pe5": -0.0204019695520401,
+      "val_curve": {
+        "240": 4.16746398806572,
+        "960": 3.281990811228752,
+        "1920": 3.0702269598841667,
+        "2880": 2.9309787899255753,
+        "3840": 2.8500095196068287
+      }
+    },
+    {
+      "run_name": "r3_sel_bandpass_no_normuon",
+      "family": "r3_ablation",
+      "label": "Abl2: Layer-Selective Band-Pass FANS (NO NorMuon)",
+      "total_tokens": 1006632960,
+      "total_train_wall_sec": 372.902743675746,
+      "steady_ms_per_step": 97.1353851721141,
+      "steady_tokens_per_sec": 2698748.7570621897,
+      "mfu_pct_exact_causal": 23.623562996277233,
+      "final_val_loss": 2.8535297885537148,
+      "final_val_ppl": 17.348911879613325,
+      "best_val_loss": 2.8535297885537148,
+      "final_c_t_mean": 0.9257142543792725,
+      "final_rho_bar_mean": -0.0885840430855751,
+      "final_polar_frac_mean": 0.967427670955658,
+      "final_denom_min": 15.928062438964844,
+      "delta_vs_muon_pe5": -0.016881700605154037,
+      "val_curve": {
+        "240": 4.180729411542416,
+        "960": 3.2998989410698414,
+        "1920": 3.088139820843935,
+        "2880": 2.9415301606059074,
+        "3840": 2.8535297885537148
+      }
+    },
+    {
+      "run_name": "r3_d4b_lr030",
+      "family": "r3_lr_center",
+      "label": "LR-Check3: Exact Champ exp_d4b at lr=0.030",
+      "total_tokens": 1006632960,
+      "total_train_wall_sec": 378.22669025702635,
+      "steady_ms_per_step": 98.52219074160624,
+      "steady_tokens_per_sec": 2660760.971987763,
+      "mfu_pct_exact_causal": 23.291035994107656,
+      "final_val_loss": 2.8572069332003593,
+      "final_val_ppl": 17.412823772679474,
+      "best_val_loss": 2.8572069332003593,
+      "final_c_t_mean": 0.9257142543792725,
+      "final_rho_bar_mean": -0.10454283654689789,
+      "final_polar_frac_mean": 0.9675838947296143,
+      "final_denom_min": 14.776476860046387,
+      "delta_vs_muon_pe5": -0.013204555958509445,
+      "val_curve": {
+        "240": 4.152121514081955,
+        "960": 3.3093638196587563,
+        "1920": 3.1014237850904465,
+        "2880": 2.9500615671277046,
+        "3840": 2.8572069332003593
+      }
+    },
+    {
+      "run_name": "r3_fast_s0_d4b_k6",
+      "family": "r3_fast",
+      "label": "Fast-S0 Champ: Single-Loop S0 Band-Pass (K=6) + Layer-Selective + MLP NorMuon",
+      "total_tokens": 1006632960,
+      "total_train_wall_sec": 377.9583060758305,
+      "steady_ms_per_step": 98.45228082204493,
+      "steady_tokens_per_sec": 2662650.350110549,
+      "mfu_pct_exact_causal": 23.307574711537587,
+      "final_val_loss": 2.868408665060997,
+      "final_val_ppl": 17.60897411623923,
+      "best_val_loss": 2.868408665060997,
+      "final_c_t_mean": 0.9257142543792725,
+      "final_rho_bar_mean": -0.09757046401500702,
+      "final_polar_frac_mean": 0.9643269777297974,
+      "final_denom_min": 18.751096725463867,
+      "delta_vs_muon_pe5": -0.0020028240978717804,
+      "val_curve": {
+        "240": 4.121731799095869,
+        "960": 3.310027826577425,
+        "1920": 3.1025030091404915,
+        "2880": 2.955170337110758,
+        "3840": 2.868408665060997
+      }
+    }
+  ]
+}

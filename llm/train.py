@@ -19,6 +19,7 @@ import numpy as np
 from jax import shard_map
 from jax.sharding import Mesh, NamedSharding, PartitionSpec as P
 
+from llm.eval_zeroshot_tpu import evaluate_cache_on_32tpu
 from llm.model import (
     LlamaConfig,
     count_params,
@@ -31,6 +32,7 @@ from llm.optimizers import (
     OptimizerConfig,
     aux_adamw_step,
     build_mup_scales,
+    build_role_ids,
     init_aux_state,
     init_matrix_group_state,
     lr_schedule_factor,
@@ -49,7 +51,8 @@ class ShardDataLoader:
     """Zero-copy uint16 memmap loader reading deterministic host shards."""
 
     def __init__(self, split_dir: Path, process_idx: int, local_devices: int, batch_per_chip: int, seq_len: int):
-        shard_path = split_dir / f"shard_{process_idx:02d}.bin"
+        local_shard = split_dir / "shard_local.bin"
+        shard_path = local_shard if local_shard.exists() else (split_dir / f"shard_{process_idx:02d}.bin")
         if not shard_path.exists():
             raise FileNotFoundError(f"Missing data shard: {shard_path}")
         self.buf = np.memmap(shard_path, dtype=np.uint16, mode="r")
@@ -107,6 +110,8 @@ def _build_train_and_eval_fns(
         P("dp"),   # mlp_state
         P("dp"),   # attn_scales
         P("dp"),   # mlp_scales
+        P("dp"),   # attn_roles
+        P("dp"),   # mlp_roles
         P("dp"),   # x
         P("dp"),   # y
         P(),       # step
@@ -130,6 +135,8 @@ def _build_train_and_eval_fns(
         mlp_state,
         attn_scales,
         mlp_scales,
+        attn_roles,
+        mlp_roles,
         x,
         y,
         step,
@@ -173,10 +180,10 @@ def _build_train_and_eval_fns(
 
         # Update sharded matrices + replicated aux
         attn_next, attn_st_next, attn_diag = matrix_shard_step(
-            attn_shard, attn_g_clipped, attn_state, attn_scales, lr_t, step[0], opt_cfg
+            attn_shard, attn_g_clipped, attn_state, attn_scales, lr_t, step[0], opt_cfg, role_shard=attn_roles
         )
         mlp_next, mlp_st_next, mlp_diag = matrix_shard_step(
-            mlp_shard, mlp_g_clipped, mlp_state, mlp_scales, lr_t, step[0], opt_cfg
+            mlp_shard, mlp_g_clipped, mlp_state, mlp_scales, lr_t, step[0], opt_cfg, role_shard=mlp_roles
         )
         aux_next, aux_st_next = aux_adamw_step(aux_params, aux_g_clipped, aux_state, aux_lr_t, step[0], opt_cfg)
 
@@ -281,6 +288,7 @@ def save_checkpoint_npz(
     attn_state,
     mlp_state,
     mesh: Mesh,
+    filename: str = "latest.npz",
 ) -> None:
     """Gather sharded state to process 0 and write an atomic single-file checkpoint."""
     # Replicate sharded arrays via shard_map all_gather before device_get across hosts
@@ -324,8 +332,48 @@ def save_checkpoint_npz(
     for k, v in mlp_st_host.items():
         flat[f"mlp_st.{k}"] = np.asarray(v)
 
-    tmp_path = ckpt_dir / "latest.tmp.npz"
-    final_path = ckpt_dir / "latest.npz"
+    tmp_path = ckpt_dir / f"{filename}.tmp.npz"
+    final_path = ckpt_dir / filename
+    np.savez(tmp_path, **flat)
+    os.replace(tmp_path, final_path)
+
+
+def save_eval_params_npz(
+    ckpt_dir: Path,
+    step: int,
+    aux_params,
+    attn_shard,
+    mlp_shard,
+    mesh: Mesh,
+    filename: str = "eval_params.npz",
+) -> None:
+    """Save minimal model-only parameters (no optimizer state) to pid==0 for evaluation/export."""
+    gather_fn = jax.jit(
+        shard_map(
+            lambda a_s, m_s: (
+                jax.lax.all_gather(a_s, "dp", axis=0, tiled=True),
+                jax.lax.all_gather(m_s, "dp", axis=0, tiled=True),
+            ),
+            mesh=mesh,
+            in_specs=(P("dp"), P("dp")),
+            out_specs=(P(), P()),
+            check_vma=False,
+        )
+    )
+    a_full, m_full = gather_fn(attn_shard, mlp_shard)
+    aux_host = jax.device_get(aux_params)
+    attn_host = jax.device_get(a_full)
+    mlp_host = jax.device_get(m_full)
+    if jax.process_index() != 0:
+        return
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    flat: dict[str, np.ndarray] = {"step": np.array([step], dtype=np.int64)}
+    for k, v in aux_host.items():
+        flat[f"aux.{k}"] = np.asarray(v)
+    flat["attn_shard"] = np.asarray(attn_host)
+    flat["mlp_shard"] = np.asarray(mlp_host)
+    tmp_path = ckpt_dir / f"{filename}.tmp.npz"
+    final_path = ckpt_dir / filename
     np.savez(tmp_path, **flat)
     os.replace(tmp_path, final_path)
 
@@ -345,6 +393,11 @@ def run_training(args: argparse.Namespace) -> None:
     dp_sharding = NamedSharding(mesh, P("dp"))
 
     model_cfg = LlamaConfig(
+        d_model=args.d_model,
+        n_layers=args.n_layers,
+        n_heads=args.n_heads,
+        head_dim=args.head_dim,
+        d_ff=args.d_ff,
         seq_len=args.seq_len,
         use_splash_attn=not args.no_splash_attn,
         use_fused_bwd_kernel=args.fused_bwd,
@@ -367,6 +420,21 @@ def run_training(args: argparse.Namespace) -> None:
         safety_s8=args.safety_s8,
         use_adaptive_poly=not args.no_adaptive_poly,
         fixed_schedule_mode=args.fixed_schedule_mode,
+        spec_mode=args.spec_mode,
+        tilt_power=args.tilt_power,
+        tilt_start_frac=args.tilt_start_frac,
+        tilt_ramp_frac=args.tilt_ramp_frac,
+        fans_damp_alpha=args.fans_damp_alpha,
+        fans_damp_sqrt=args.fans_damp_sqrt,
+        pre_var_mode=args.pre_var_mode,
+        pre_var_beta2=args.pre_var_beta2,
+        pre_var_pow=args.pre_var_pow,
+        post_norm_mode=args.post_norm_mode,
+        post_norm_beta2=args.post_norm_beta2,
+        post_norm_pow=args.post_norm_pow,
+        wd_mode=args.wd_mode,
+        swd_mix=args.swd_mix,
+        layer_mode=args.layer_mode,
         aux_lr=args.aux_lr,
         warmup_steps=args.warmup_steps,
         total_steps=args.total_steps,
@@ -380,32 +448,38 @@ def run_training(args: argparse.Namespace) -> None:
 
     a_pad, m_pad = pack_matrix_groups(init_p["attn_mats"], init_p["mlp_mats"])
     a_scales, m_scales = build_mup_scales(model_cfg.n_layers, model_cfg.d_model, model_cfg.d_ff)
+    a_roles, m_roles = build_role_ids(model_cfg.n_layers)
 
     # Create replicated / sharded JAX arrays cleanly
     aux_params = jax.tree_util.tree_map(lambda x: jax.device_put(x, rep_sharding), init_p["aux"])
     aux_state = jax.tree_util.tree_map(lambda x: jax.device_put(x, rep_sharding), init_aux_state(init_p["aux"]))
 
-    local_a = np.asarray(a_pad[pid * 8 : (pid + 1) * 8]) if False else None  # Unused
     # Note: slice exactly by each local device's index in mesh.devices!
     dev_list = list(mesh.devices.flat)
-    local_slice_a = np.concatenate([np.asarray(a_pad[i * 2 : (i + 1) * 2]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
-    local_slice_m = np.concatenate([np.asarray(m_pad[i * 2 : (i + 1) * 2]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
-    local_sc_a = np.concatenate([np.asarray(a_scales[i * 2 : (i + 1) * 2]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
-    local_sc_m = np.concatenate([np.asarray(m_scales[i * 2 : (i + 1) * 2]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
+    k_a = a_pad.shape[0] // n_global
+    k_m = m_pad.shape[0] // n_global
+    local_slice_a = np.concatenate([np.asarray(a_pad[i * k_a : (i + 1) * k_a]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
+    local_slice_m = np.concatenate([np.asarray(m_pad[i * k_m : (i + 1) * k_m]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
+    local_sc_a = np.concatenate([np.asarray(a_scales[i * k_a : (i + 1) * k_a]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
+    local_sc_m = np.concatenate([np.asarray(m_scales[i * k_m : (i + 1) * k_m]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
+    local_rl_a = np.concatenate([np.asarray(a_roles[i * k_a : (i + 1) * k_a]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
+    local_rl_m = np.concatenate([np.asarray(m_roles[i * k_m : (i + 1) * k_m]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
 
     attn_shard = jax.make_array_from_process_local_data(dp_sharding, local_slice_a)
     mlp_shard = jax.make_array_from_process_local_data(dp_sharding, local_slice_m)
     attn_scales = jax.make_array_from_process_local_data(dp_sharding, local_sc_a)
     mlp_scales = jax.make_array_from_process_local_data(dp_sharding, local_sc_m)
+    attn_roles = jax.make_array_from_process_local_data(dp_sharding, local_rl_a)
+    mlp_roles = jax.make_array_from_process_local_data(dp_sharding, local_rl_m)
 
-    init_a_st = init_matrix_group_state(64, model_cfg.d_model, model_cfg.d_model, opt_cfg)
-    init_m_st = init_matrix_group_state(64, model_cfg.d_model, model_cfg.d_ff, opt_cfg)
+    init_a_st = init_matrix_group_state(a_pad.shape[0], model_cfg.d_model, model_cfg.d_model, opt_cfg)
+    init_m_st = init_matrix_group_state(m_pad.shape[0], model_cfg.d_model, model_cfg.d_ff, opt_cfg)
     local_a_st = {
-        k: np.concatenate([np.asarray(v[i * 2 : (i + 1) * 2]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
+        k: np.concatenate([np.asarray(v[i * k_a : (i + 1) * k_a]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
         for k, v in init_a_st.items()
     }
     local_m_st = {
-        k: np.concatenate([np.asarray(v[i * 2 : (i + 1) * 2]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
+        k: np.concatenate([np.asarray(v[i * k_m : (i + 1) * k_m]) for i, d in enumerate(dev_list) if d.process_index == pid], axis=0)
         for k, v in init_m_st.items()
     }
     attn_state = {k: jax.make_array_from_process_local_data(dp_sharding, v) for k, v in local_a_st.items()}
@@ -447,7 +521,7 @@ def run_training(args: argparse.Namespace) -> None:
     gy0 = jax.make_array_from_process_local_data(dp_sharding, by0)
     step_arr0 = jax.device_put(np.array([0], dtype=np.int32), rep_sharding)
     aux_params, attn_shard, mlp_shard, aux_state, attn_state, mlp_state, metrics0 = train_step(
-        aux_params, attn_shard, mlp_shard, aux_state, attn_state, mlp_state, attn_scales, mlp_scales, gx0, gy0, step_arr0
+        aux_params, attn_shard, mlp_shard, aux_state, attn_state, mlp_state, attn_scales, mlp_scales, attn_roles, mlp_roles, gx0, gy0, step_arr0
     )
     m0 = {k: float(jax.device_get(v)) for k, v in metrics0.items()}
     compile_sec = time.perf_counter() - t_compile0
@@ -472,6 +546,8 @@ def run_training(args: argparse.Namespace) -> None:
     step_times_ms: list[float] = []
     peak_tpu_v4_flops = 32.0 * 275e12  # 8.8 PFLOP/s BF16 across 32 TPU v4 chips
 
+    ckpt_steps_set = set(int(s) for s in (args.save_ckpt_steps or []))
+
     # Pre-fetch / double-buffer next host batch
     for step in range(1, args.total_steps):
         bx, by = train_loader.get_batch(step)
@@ -481,12 +557,13 @@ def run_training(args: argparse.Namespace) -> None:
 
         t_s0 = time.perf_counter()
         aux_params, attn_shard, mlp_shard, aux_state, attn_state, mlp_state, metrics = train_step(
-            aux_params, attn_shard, mlp_shard, aux_state, attn_state, mlp_state, attn_scales, mlp_scales, gx, gy, step_arr
+            aux_params, attn_shard, mlp_shard, aux_state, attn_state, mlp_state, attn_scales, mlp_scales, attn_roles, mlp_roles, gx, gy, step_arr
         )
 
         is_log = ((step + 1) % args.log_every == 0) or (step + 1 == args.total_steps)
         is_eval = ((step + 1) % args.eval_every == 0) or (step + 1 == args.total_steps)
-        is_ckpt = args.save_ckpt and (((step + 1) % args.ckpt_every == 0) or (step + 1 == args.total_steps))
+        is_named_ckpt = (step + 1) in ckpt_steps_set
+        is_ckpt = is_named_ckpt or (args.save_ckpt and (((step + 1) % args.ckpt_every == 0) or (step + 1 == args.total_steps)))
 
         if is_log or is_eval or is_ckpt:
             m_host = {k: float(jax.device_get(v)) for k, v in metrics.items()}
@@ -547,7 +624,13 @@ def run_training(args: argparse.Namespace) -> None:
 
         if is_ckpt:
             tc0 = time.perf_counter()
-            save_checkpoint_npz(ckpt_dir, step + 1, aux_params, attn_shard, mlp_shard, aux_state, attn_state, mlp_state, mesh)
+            if is_named_ckpt:
+                save_checkpoint_npz(
+                    ckpt_dir, step + 1, aux_params, attn_shard, mlp_shard, aux_state, attn_state, mlp_state, mesh,
+                    filename=f"step_{step + 1:05d}.npz",
+                )
+            if args.save_ckpt and (((step + 1) % args.ckpt_every == 0) or (step + 1 == args.total_steps)):
+                save_checkpoint_npz(ckpt_dir, step + 1, aux_params, attn_shard, mlp_shard, aux_state, attn_state, mlp_state, mesh)
             ckpt_time_accum += time.perf_counter() - tc0
 
     if jf is not None:
@@ -582,7 +665,28 @@ def run_training(args: argparse.Namespace) -> None:
         "train_history": train_history,
     }
 
+    if args.save_eval_params:
+        save_eval_params_npz(ckpt_dir, args.total_steps, aux_params, attn_shard, mlp_shard, mesh)
+        if pid == 0:
+            print(f"[{args.run_name}] Saved minimal eval_params.npz to {ckpt_dir}", flush=True)
+
+    eval_cache_stats: dict[str, Any] = {}
+    for cache_path_str in (args.eval_caches or []):
+        cache_path = Path(cache_path_str)
+        suite_tag = cache_path.stem.replace("eval_cache_", "")
+        out_raw = run_dir / f"eval_raw_{suite_tag}.npz"
+        eval_cache_stats[suite_tag] = evaluate_cache_on_32tpu(
+            cache_path,
+            out_raw,
+            aux_params,
+            attn_shard,
+            mlp_shard,
+            model_cfg,
+            mesh,
+        )
+
     if pid == 0:
+        summary["eval_cache_stats"] = eval_cache_stats
         out_path = run_dir / "summary.json"
         with open(out_path, "w") as f:
             json.dump(summary, f, indent=2)
@@ -600,8 +704,13 @@ def run_training(args: argparse.Namespace) -> None:
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser()
     p.add_argument("--run-name", required=True)
-    p.add_argument("--split", default="1b", choices=["1b", "3b"])
+    p.add_argument("--split", default="1b", choices=["1b", "3b", "10b"])
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--d-model", type=int, default=768)
+    p.add_argument("--n-layers", type=int, default=12)
+    p.add_argument("--n-heads", type=int, default=6)
+    p.add_argument("--head-dim", type=int, default=128)
+    p.add_argument("--d-ff", type=int, default=2048)
     p.add_argument("--seq-len", type=int, default=2048)
     p.add_argument("--batch-per-chip", type=int, default=4)
     p.add_argument("--total-steps", type=int, default=3840)
@@ -611,6 +720,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--eval-steps", type=int, default=64)
     p.add_argument("--ckpt-every", type=int, default=960)
     p.add_argument("--save-ckpt", action="store_true")
+    p.add_argument("--save-eval-params", action="store_true")
+    p.add_argument("--eval-caches", nargs="*", default=None)
+    p.add_argument("--save-ckpt-steps", nargs="*", type=int, default=None)
     p.add_argument("--delete-ckpt-on-finish", action="store_true")
 
     # Attention flags
@@ -635,6 +747,21 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--safety-s8", type=float, default=1.015)
     p.add_argument("--no-adaptive-poly", action="store_true")
     p.add_argument("--fixed-schedule-mode", default=None)
+    p.add_argument("--spec-mode", default="default", choices=["default", "tilt_pow", "fans_topdamp", "bandpass", "bandpass_s0", "bandpass_sp"])
+    p.add_argument("--tilt-power", type=float, default=0.25)
+    p.add_argument("--tilt-start-frac", type=float, default=0.0)
+    p.add_argument("--tilt-ramp-frac", type=float, default=0.15)
+    p.add_argument("--fans-damp-alpha", type=float, default=0.60)
+    p.add_argument("--fans-damp-sqrt", action="store_true")
+    p.add_argument("--pre-var-mode", default="none", choices=["none", "vs", "disagree"])
+    p.add_argument("--pre-var-beta2", type=float, default=0.95)
+    p.add_argument("--pre-var-pow", type=float, default=0.50)
+    p.add_argument("--post-norm-mode", default="none", choices=["none", "off", "normuon_row", "grad_rowcol"])
+    p.add_argument("--post-norm-beta2", type=float, default=0.95)
+    p.add_argument("--post-norm-pow", type=float, default=0.50)
+    p.add_argument("--wd-mode", default="l2", choices=["l2", "spectral_mix", "spectral_pure"])
+    p.add_argument("--swd-mix", type=float, default=0.50)
+    p.add_argument("--layer-mode", default="uniform", choices=["uniform", "step1_selective", "lr_only"])
     p.add_argument("--aux-lr", type=float, default=8e-4)
     p.add_argument("--min-lr-ratio", type=float, default=0.1)
     return p.parse_args()
