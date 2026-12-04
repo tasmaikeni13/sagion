@@ -2,23 +2,20 @@ import Formal.DualityLMO
 import Mathlib.Tactic
 
 /-!
-# Geometry-Adaptive Smoothness, Non-Convex Convergence, Weight Decay, and Adaptive SAGION
-(Lemma 1, Theorems 6, 7, 8, and Theorem 12)
+# Geometry-Adaptive Smoothness, Non-Convex Convergence, and Weight Decay
+(Lemma 1 and Theorems 6, 7, 8)
 
 This module formalizes:
 * **Lemma 1 (`lemma1_smoothness_tightening`)**: `L_κ ≤ min (γ(κ)² L_op, β(r, κ)² L_F)`.
-* **Theorem 6 (`theorem6_deterministic_rate`, `theorem6_optimal_stepsize`)**:
+* **Theorem 6 (`theorem6_deterministic_general`, `theorem6_optimal_rate`)**:
   `O(T^{-1/2})` deterministic non-convex convergence under `δ`-inexact LMOs.
-* **Theorem 7 (`momentum_error_unroll`, `geom_tail_sum_le`, `martingale_noise_variance_le`,
-  `theorem7_stochastic_general`, `theorem7_optimal_rate`)**:
-  exact error decomposition, `O(1/α)` drift + martingale √α noise bounds, and `O(T^{-1/4})` rate.
-* **Theorem 8 (`theorem8_fw_invariant`, `theorem8_fw_norm_bounds`, `theorem8_fw_gap_general`,
-  `theorem8_fw_optimal_rate`)**:
-  strict joint spectral & Frobenius invariants (`W_t ∈ R B_κ`) and `O(T^{-1/4})` Frank–Wolfe gap rate.
-* **Theorem 12 (Adaptive SAGION)**:
-  unbiased coherence `E⟨G_t, M_{t-1}⟩ = ‖ḡ‖²`, persistence SNR law `(SNR + α/(2-α)) / (SNR + 1)`,
-  calibrated map range `[c_min, c_max]`, exact Lipschitz bound `(c_max - c_min) / ρ_{1/2}`,
-  and nested convexity preservation `B_{κ₁} ⊆ B_{κ₂}`.
+* **Theorem 7 (`geom_sum_one_sub_le`, `martingale_noise_variance_le`, `momentum_error_unroll`,
+  `theorem7_stochastic_general`, `theorem7_optimal_balance`)**:
+  exact error decomposition, `O(1/α)` drift + martingale `√α` noise bounds, and `O(T^{-1/4})` rate.
+* **Theorem 8 (`theorem8_fw_invariant`, `theorem8_fw_gap_general`)**:
+  strict joint spectral & Frobenius invariants (`W_t / R ∈ B_κ`) and `O(T^{-1/4})` Frank–Wolfe gap rate.
+* **Nested Sagitta Ball Monotonicity (`sagittaBall_mono`)**:
+  nested convexity preservation `κ₁ ≤ κ₂ → B_{κ₁} ⊆ B_{κ₂}`.
 -/
 
 noncomputable section
@@ -472,87 +469,10 @@ theorem theorem8_fw_gap_general (T : ℕ) (hT : 0 < T)
         field_simp [hγ0.ne', hT_pos.ne', hα0.ne']; ring
     _ ≤ _ := by linarith
 
-/-! ### Theorem 12: Adaptive SAGION Coherence, SNR Ratio & Adaptive Feasibility -/
+/-! ### Nested Sagitta Ball Monotonicity -/
 
-/-- Calibrated signed-correlation budget ratio map `Φ_ada(ρ) = c_min + (c_max - c_min) ρ₊ / (ρ₊ + ρ_{1/2})`. -/
-def adaBudgetMap (c_min c_max rho_half ρ : ℝ) : ℝ :=
-  c_min + (c_max - c_min) * (max ρ 0 / (max ρ 0 + rho_half))
-
-/-- **Theorem 12 Part 1a (Unbiased Coherence Inner Product):**
-When zero-mean noise `ξ_t` is orthogonal/uncorrelated with past momentum (`∑ ξ_i M_i = 0`),
-`⟨ḡ + ξ_t, M⟩ = ‖ḡ‖² + ...`, vanishing under pure noise `ḡ = 0`. -/
-theorem ada_coherence_identity {n : ℕ} (g_bar ξ M_err : Fin n → ℝ)
-    (hzero_ξ : ∑ i : Fin n, ξ i * M_err i = 0)
-    (hzero_gξ : ∑ i : Fin n, ξ i * g_bar i = 0)
-    (hzero_m : ∑ i : Fin n, g_bar i * M_err i = 0) :
-    ∑ i : Fin n, (g_bar i + ξ i) * (g_bar i + M_err i) = ∑ i : Fin n, g_bar i ^ 2 := by
-  have hexp : ∀ i : Fin n, (g_bar i + ξ i) * (g_bar i + M_err i) =
-      g_bar i ^ 2 + g_bar i * M_err i + ξ i * g_bar i + ξ i * M_err i := fun i => by ring
-  simp_rw [hexp, Finset.sum_add_distrib]
-  linarith
-
-/-- **Theorem 12 Part 1b (Exact Stationary Persistence SNR Identity):**
-`(‖ḡ‖² + (α/(2-α)) ν²) / (‖ḡ‖² + ν²) = (SNR + α/(2-α)) / (SNR + 1)`. -/
-theorem ada_persistence_snr_identity {g2 ν2 α : ℝ} (hν : 0 < ν2) (hα2 : 2 - α ≠ 0) :
-    let snr := g2 / ν2
-    (g2 + (α / (2 - α)) * ν2) / (g2 + ν2) = (snr + α / (2 - α)) / (snr + 1) := by
-  intro snr
-  dsimp [snr]
-  field_simp [hν.ne', hα2]
-
-/-- **Theorem 12 Part 2a (Adaptive Map Range, Monotonicity & Exact Lipschitz Constant):** -/
-theorem adaBudgetMap_bounds {c_min c_max rho_half ρ : ℝ}
-    (hc : c_min ≤ c_max) (hrho : 0 < rho_half) :
-    c_min ≤ adaBudgetMap c_min c_max rho_half ρ ∧
-    adaBudgetMap c_min c_max rho_half ρ ≤ c_max := by
-  unfold adaBudgetMap
-  have hp : 0 ≤ max ρ 0 := le_max_right ρ 0
-  have hden : 0 < max ρ 0 + rho_half := by linarith
-  have hfrac0 : 0 ≤ max ρ 0 / (max ρ 0 + rho_half) := div_nonneg hp hden.le
-  have hfrac1 : max ρ 0 / (max ρ 0 + rho_half) ≤ 1 := (div_le_one hden).mpr (by linarith)
-  have hcd : 0 ≤ c_max - c_min := sub_nonneg.mpr hc
-  constructor
-  · linarith [mul_nonneg hcd hfrac0]
-  · nlinarith
-
-theorem adaBudgetMap_lipschitz {c_min c_max rho_half : ℝ}
-    (hc : c_min ≤ c_max) (hrho : 0 < rho_half) (ρ₁ ρ₂ : ℝ) :
-    |adaBudgetMap c_min c_max rho_half ρ₁ - adaBudgetMap c_min c_max rho_half ρ₂| ≤
-      ((c_max - c_min) / rho_half) * |ρ₁ - ρ₂| := by
-  unfold adaBudgetMap
-  set u1 := max ρ₁ 0
-  set u2 := max ρ₂ 0
-  have hu1 : 0 ≤ u1 := le_max_right ρ₁ 0
-  have hu2 : 0 ≤ u2 := le_max_right ρ₂ 0
-  have hd1 : 0 < u1 + rho_half := by linarith
-  have hd2 : 0 < u2 + rho_half := by linarith
-  have hdiff_frac : u1 / (u1 + rho_half) - u2 / (u2 + rho_half) =
-      rho_half * (u1 - u2) / ((u1 + rho_half) * (u2 + rho_half)) := by
-    field_simp [hd1.ne', hd2.ne']; ring
-  have hsub : (c_min + (c_max - c_min) * (u1 / (u1 + rho_half))) -
-      (c_min + (c_max - c_min) * (u2 / (u2 + rho_half))) =
-      (c_max - c_min) * (u1 / (u1 + rho_half) - u2 / (u2 + rho_half)) := by ring
-  rw [hsub, hdiff_frac, abs_mul, abs_of_nonneg (sub_nonneg.mpr hc), abs_div,
-    abs_mul, abs_of_pos hrho, abs_of_pos (mul_pos hd1 hd2)]
-  have hprod_ge : rho_half ^ 2 ≤ (u1 + rho_half) * (u2 + rho_half) := by nlinarith
-  have hmax_lip : |u1 - u2| ≤ |ρ₁ - ρ₂| := by
-    dsimp [u1, u2]
-    rw [abs_le]
-    have h12 := abs_sub_abs_le_abs_sub ρ₁ ρ₂
-    constructor <;> cases le_total ρ₁ 0 <;> cases le_total ρ₂ 0 <;> simp_all <;>
-      nlinarith [le_abs_self (ρ₁ - ρ₂), neg_le_abs (ρ₁ - ρ₂)]
-  calc (c_max - c_min) * (rho_half * |u1 - u2| / ((u1 + rho_half) * (u2 + rho_half)))
-      ≤ (c_max - c_min) * (rho_half * |ρ₁ - ρ₂| / ((u1 + rho_half) * (u2 + rho_half))) := by
-        apply mul_le_mul_of_nonneg_left _ (sub_nonneg.mpr hc)
-        exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left hmax_lip hrho.le) (by positivity)
-    _ ≤ (c_max - c_min) * (rho_half * |ρ₁ - ρ₂| / (rho_half ^ 2)) := by
-        apply mul_le_mul_of_nonneg_left _ (sub_nonneg.mpr hc)
-        exact div_le_div_of_nonneg_left (by positivity) (by positivity) hprod_ge
-    _ = ((c_max - c_min) / rho_half) * |ρ₁ - ρ₂| := by
-        field_simp [hrho.ne']
-
-/-- **Theorem 12 Part 2b (Nested Sagitta Ball Inclusion):** `κ₁ ≤ κ₂ → B_{κ₁} ⊆ B_{κ₂}`. -/
-theorem ada_sagitta_ball_monotonicity {r : ℕ} {κ₁ κ₂ : ℝ} (hκ : κ₁ ≤ κ₂)
+/-- **Nested Sagitta Ball Inclusion:** `κ₁ ≤ κ₂ → B_{κ₁} ⊆ B_{κ₂}`. -/
+theorem sagittaBall_mono {r : ℕ} {κ₁ κ₂ : ℝ} (hκ : κ₁ ≤ κ₂)
     {x : Fin r → ℝ} (hx : SagittaBall κ₁ x) : SagittaBall κ₂ x :=
   ⟨hx.1, le_trans hx.2 hκ⟩
 

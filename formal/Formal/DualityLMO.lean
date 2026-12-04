@@ -3,7 +3,7 @@ import Mathlib.Topology.Order.IntermediateValue
 import Mathlib.Tactic
 
 /-!
-# SAGION Duality, Closed-Form LMO, Pseudo-Huber Dual Norm, and Oracle Continuity (Theorem 2 & Proposition 2)
+# Sagitta-LMO Duality, Closed-Form LMO, Pseudo-Huber Dual Norm, and Oracle Continuity (Theorem 2 & Proposition 2)
 
 This module formalizes:
 * `sagittaPhiBudget`: the dual multiplier function `Φ_σ(λ) = ∑ i, (1 - λ / √(λ² + σ_i²))`.
@@ -28,7 +28,7 @@ namespace Sagion
 def sagittaPhiBudget {r : ℕ} (σ : Fin r → ℝ) (lam : ℝ) : ℝ :=
   ∑ i : Fin r, (1 - lam / Real.sqrt (lam ^ 2 + σ i ^ 2))
 
-/-- Smooth SAGION spectral transfer map `σ_i / √(λ² + σ_i²)`. -/
+/-- Smooth Sagitta-LMO (monotone Sagitta Spectral Ball LMO) spectral transfer map `σ_i / √(λ² + σ_i²)`. -/
 def lmoSV {r : ℕ} (σ : Fin r → ℝ) (lam : ℝ) (i : Fin r) : ℝ :=
   σ i / Real.sqrt (lam ^ 2 + σ i ^ 2)
 

@@ -1,4 +1,4 @@
-"""JIT-friendly multi-optimizer step primitives for Pillar 2 & 3 TPU training dynamics."""
+"""JIT-friendly multi-optimizer step primitives for synthetic and TPU training dynamics benchmarks."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from analysis.polynomials import (
 
 
 def exact_sagion_svd_jax(G: jax.Array, kappa: float, newton_steps: int = 12) -> jax.Array:
-    """Exact SVD SAGION LMO inside JAX via symmetric eigh(G^T G) + 12 safeguarded log-Newton steps."""
+    """Exact SVD Sagitta-LMO inside JAX via symmetric eigh(G^T G) + 12 safeguarded log-Newton steps."""
     m, n = G.shape
     transposed = m < n
     G_w = (G.T if transposed else G).astype(jnp.float32)
@@ -209,3 +209,6 @@ def make_matrix_lmo_fn(opt_name: str, opt_cfg: dict[str, Any]):
         return init_ps, lmo_fn
 
     raise ValueError(f"Unknown matrix optimizer: {opt_name}")
+
+
+exact_sagitta_lmo_svd_jax = exact_sagion_svd_jax

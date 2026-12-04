@@ -1,4 +1,4 @@
-"""Summarize Stage 3C (350M 1B sweep + 10B main + 10B horizon-controlled lr=0.012) and plot results."""
+"""Summarize 350M pretraining results (1B sweep + 10B main + 10B horizon-controlled lr=0.012) and plot curves."""
 
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ PLOTS_DIR = Path("/home/tasma/sagion/llm/plots")
 FAMILY_STYLE: dict[str, tuple[str, str, str, float]] = {
     "muon_pe5": ("Muon-PE5", "#4C566A", "--", 2.1),
     "normuon_pe5": ("NorMuon-PE5", "#5E81AC", "-.", 2.2),
-    "bp_sagion_uniform": ("BP-SAGION Uniform", "#2E86AB", "-", 2.3),
-    "bp_sagion_selective": ("BP-SAGION Selective", "#D9480F", "-", 2.6),
+    "bp_sagion_uniform": ("SAGION", "#2E86AB", "-", 2.3),
+    "bp_sagion_selective": ("SAGION+", "#D9480F", "-", 2.6),
 }
 
 ZS9_ORDER = [
@@ -161,7 +161,7 @@ def _plot_curves(
                     linestyle=":",
                     linewidth=1.6,
                     alpha=0.65,
-                    label=f"BP-SAGION Selective (1B-lr={rec['lr']:.3f} overshoot)",
+                    label=f"SAGION+ (1B-lr={rec['lr']:.3f} overshoot)",
                 )
     ax2.set_title("350M on 10B FineWeb-Edu (Matched lr=0.012)", fontsize=11, fontweight="bold")
     ax2.set_xlabel("Tokens Seen (Billions)", fontsize=10)
@@ -190,7 +190,7 @@ def _plot_curves(
                 if vh:
                     xs = [p["tokens"] / 1e9 for p in vh]
                     ds = [(float(p["val_loss"]) - m_vh[int(p["step"])]) * 1000.0 for p in vh]
-                    ax3.plot(xs, ds, color="#D9480F", linestyle=":", linewidth=1.5, alpha=0.65, label=f"Selective 1B-lr=0.018 ({ds[-1]:+.2f} mnats)")
+                    ax3.plot(xs, ds, color="#D9480F", linestyle=":", linewidth=1.5, alpha=0.65, label=f"SAGION+ 1B-lr=0.018 ({ds[-1]:+.2f} mnats)")
     ax3.set_title("10B Validation Gain vs. Muon-PE5 (mnats)", fontsize=11, fontweight="bold")
     ax3.set_xlabel("Tokens Seen (Billions)", fontsize=10)
     ax3.set_ylabel("Delta Val Loss vs. Muon-PE5 (mnats)", fontsize=10)
@@ -259,7 +259,7 @@ def _plot_benchmarks(horizon_recs: list[dict[str, Any]], out_path: Path) -> None
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Summarize Stage 3C 350M results and plots.")
+    parser = argparse.ArgumentParser(description="Summarize 350M pretraining results and plots.")
     parser.add_argument("--allow-partial", action="store_true", help="Allow summarizing from stage3c_horizon_status.json while arms run.")
     args = parser.parse_args()
 

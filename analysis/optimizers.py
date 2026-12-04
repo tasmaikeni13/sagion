@@ -22,7 +22,7 @@ def exact_sagion_svd_np(
     tol: float = 1e-13,
 ) -> dict[str, Any]:
     """
-    Exact fp64 SVD reference solver for SAGION LMO on B_kappa.
+    Exact fp64 SVD reference solver for the monotone Sagitta-LMO on B_kappa.
     Returns:
         lmo: -X_star (steepest descent unit ball minimizer)
         X_star: +X_star
@@ -187,10 +187,10 @@ def fans_v0_jax(
     exact_smax: jax.Array | None = None,
 ) -> tuple[jax.Array, jax.Array, dict[str, jax.Array]]:
     """
-    Factored Augmented Newton-Schulz (FANS) implementation supporting:
-      - Exact Algorithm 1 from sagion.md.original (compute_dtype=bf16, state_dtype=bf16,
+    Factored Augmented Newton-Schulz (FANS) reference/diagnostic implementation supporting:
+      - Baseline Algorithm 1 configuration (compute_dtype=bf16, state_dtype=bf16,
         norm_mode='frobenius', denom_mode='c_minus_c3')
-      - Diagnostic & upgraded variants for Pillars 1-4 / Stage 1B
+      - Diagnostic variants (power-iteration / exact spectral normalization and non-negative tr(C X^T X) denominator)
     """
     m, n = G.shape
     transposed = m < n
@@ -365,3 +365,6 @@ def fmuon_jax(
     frob = jnp.linalg.norm(g_f32)
     g_norm = jnp.where(frob > 1e-12, -g_f32 / frob, jnp.zeros_like(g_f32))
     return (1.0 - omega) * m_lmo + omega * rho * g_norm
+
+
+exact_sagitta_lmo_svd_np = exact_sagion_svd_np

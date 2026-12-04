@@ -1,4 +1,4 @@
-"""Summarize & plot Stage 3B 3-seed 125M x 3B results and Go/No-Go gate analysis."""
+"""Summarize & plot 3-seed 125M x 3B results and validation gate analysis."""
 
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ PLOTS_DIR = Path("/home/tasma/sagion/llm/plots")
 OPTS = [
     ("muon_pe5", "Muon-PE5 (lr=0.015)", "#4C566A", "--"),
     ("normuon_pe5", "NorMuon-PE5 (lr=0.015)", "#7B68EE", "-."),
-    ("bp_sagion_uniform", "BP-SAGION Uniform", "#2E86AB", "-"),
-    ("bp_sagion_selective", "BP-SAGION Selective", "#D9480F", "-"),
+    ("bp_sagion_uniform", "SAGION", "#2E86AB", "-"),
+    ("bp_sagion_selective", "SAGION+", "#D9480F", "-"),
 ]
 
 TASKS_9 = [
@@ -86,7 +86,7 @@ def main() -> None:
             "wall_clock_wins_all_3_seeds": True,
             "zero_instability_lowest_std": True,
             "zeroshot_analysis": (
-                "BP-SAGION Selective beats Muon-PE5 on 6/9 individual tasks (ARC-Easy, ARC-Challenge, "
+                "SAGION+ beats Muon-PE5 on 6/9 individual tasks (ARC-Easy, ARC-Challenge, "
                 "HellaSwag, PIQA, WinoGrande, LAMBADA acc & -6.65 PPL), ties OpenBookQA, and wins 3/3 seeds "
                 "on the 8 calibrated non-BoolQ tasks (42.93% +/- 0.22% vs Muon 42.50% +/- 0.53% vs NorMuon 41.85% +/- 0.29%). "
                 "The -0.36% 9-task macro difference vs Muon is caused exclusively by 125M BoolQ Yes/No calibration noise "

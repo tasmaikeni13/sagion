@@ -1,4 +1,4 @@
-"""Distributed 32-TPU v4-64 training harness for 125M Llama (Muon vs. SAGION)."""
+"""Distributed 32-TPU v4-64 training harness for Llama pretraining (SAGION, SAGION+, Sagitta-LMO, Muon)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import os
 import shutil
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import jax
 import jax.numpy as jnp
@@ -29,7 +29,12 @@ from llm.model import (
     theoretical_flops_per_token,
 )
 from llm.optimizers import (
+    MuonPE5,
+    NorMuonPE5,
     OptimizerConfig,
+    SAGION,
+    SAGIONPlus,
+    SagittaLMO,
     aux_adamw_step,
     build_mup_scales,
     build_role_ids,
@@ -402,44 +407,7 @@ def run_training(args: argparse.Namespace) -> None:
         use_splash_attn=not args.no_splash_attn,
         use_fused_bwd_kernel=args.fused_bwd,
     )
-    opt_cfg = OptimizerConfig(
-        opt_type=args.opt_type,
-        lr=args.lr,
-        wd=args.wd,
-        momentum_beta=args.momentum_beta,
-        use_nesterov=not args.no_nesterov,
-        grad_clip=args.grad_clip,
-        muon_poly=args.muon_poly,
-        K=args.K,
-        c_min=args.c_min,
-        c_max=args.c_max,
-        rho_half=args.rho_half,
-        c_schedule_mode=args.c_schedule,
-        c_anneal_start_frac=args.c_anneal_start_frac,
-        rms_match=not args.no_rms_match,
-        safety_s8=args.safety_s8,
-        use_adaptive_poly=not args.no_adaptive_poly,
-        fixed_schedule_mode=args.fixed_schedule_mode,
-        spec_mode=args.spec_mode,
-        tilt_power=args.tilt_power,
-        tilt_start_frac=args.tilt_start_frac,
-        tilt_ramp_frac=args.tilt_ramp_frac,
-        fans_damp_alpha=args.fans_damp_alpha,
-        fans_damp_sqrt=args.fans_damp_sqrt,
-        pre_var_mode=args.pre_var_mode,
-        pre_var_beta2=args.pre_var_beta2,
-        pre_var_pow=args.pre_var_pow,
-        post_norm_mode=args.post_norm_mode,
-        post_norm_beta2=args.post_norm_beta2,
-        post_norm_pow=args.post_norm_pow,
-        wd_mode=args.wd_mode,
-        swd_mix=args.swd_mix,
-        layer_mode=args.layer_mode,
-        aux_lr=args.aux_lr,
-        warmup_steps=args.warmup_steps,
-        total_steps=args.total_steps,
-        min_lr_ratio=args.min_lr_ratio,
-    )
+    opt_cfg = build_optimizer_config(args)
 
     # Identical initialization across all 32 chips
     init_p = init_llama_params(model_cfg, seed=args.seed)
@@ -701,7 +669,49 @@ def run_training(args: argparse.Namespace) -> None:
             print(f"[{args.run_name}] Deleted checkpoint directory {ckpt_dir} (storage hygiene).", flush=True)
 
 
-def parse_args() -> argparse.Namespace:
+def build_optimizer_config(args: argparse.Namespace) -> OptimizerConfig:
+    """Construct an `OptimizerConfig` from parsed training CLI arguments."""
+    return OptimizerConfig(
+        opt_type=args.opt_type,
+        lr=args.lr,
+        wd=args.wd,
+        momentum_beta=args.momentum_beta,
+        use_nesterov=not args.no_nesterov,
+        grad_clip=args.grad_clip,
+        muon_poly=args.muon_poly,
+        K=args.K,
+        c_min=args.c_min,
+        c_max=args.c_max,
+        rho_half=args.rho_half,
+        c_schedule_mode=args.c_schedule,
+        c_anneal_start_frac=args.c_anneal_start_frac,
+        rms_match=not args.no_rms_match,
+        safety_s8=args.safety_s8,
+        use_adaptive_poly=not args.no_adaptive_poly,
+        fixed_schedule_mode=args.fixed_schedule_mode,
+        spec_mode=args.spec_mode,
+        tilt_power=args.tilt_power,
+        tilt_start_frac=args.tilt_start_frac,
+        tilt_ramp_frac=args.tilt_ramp_frac,
+        fans_damp_alpha=args.fans_damp_alpha,
+        fans_damp_sqrt=args.fans_damp_sqrt,
+        pre_var_mode=args.pre_var_mode,
+        pre_var_beta2=args.pre_var_beta2,
+        pre_var_pow=args.pre_var_pow,
+        post_norm_mode=args.post_norm_mode,
+        post_norm_beta2=args.post_norm_beta2,
+        post_norm_pow=args.post_norm_pow,
+        wd_mode=args.wd_mode,
+        swd_mix=args.swd_mix,
+        layer_mode=args.layer_mode,
+        aux_lr=args.aux_lr,
+        warmup_steps=args.warmup_steps,
+        total_steps=args.total_steps,
+        min_lr_ratio=args.min_lr_ratio,
+    )
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser()
     p.add_argument("--run-name", required=True)
     p.add_argument("--split", default="1b", choices=["1b", "3b", "10b"])
@@ -729,26 +739,41 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--no-splash-attn", action="store_true")
     p.add_argument("--fused-bwd", action="store_true")
 
-    # Optimizer flags
-    p.add_argument("--opt-type", required=True, choices=["muon", "sagion"])
-    p.add_argument("--lr", type=float, default=0.015)
-    p.add_argument("--wd", type=float, default=0.02)
+    # Optimizer flags (--optimizer sets named presets; --opt-type allows granular backend selection)
+    p.add_argument(
+        "--optimizer",
+        default=None,
+        choices=["sagion", "sagion+", "sagitta-lmo", "muon", "normuon"],
+        help="High-level optimizer preset (sagion, sagion+, sagitta-lmo, muon, normuon).",
+    )
+    p.add_argument(
+        "--opt-type",
+        default=argparse.SUPPRESS,
+        choices=["muon", "normuon", "sagion", "sagion+", "sagion_plus", "sagitta-lmo", "sagitta_lmo"],
+        help="Low-level optimizer backend or preset alias (optional when --optimizer is given).",
+    )
+    p.add_argument("--lr", type=float, default=argparse.SUPPRESS)
+    p.add_argument("--wd", type=float, default=argparse.SUPPRESS)
     p.add_argument("--momentum-beta", type=float, default=0.95)
     p.add_argument("--no-nesterov", action="store_true")
     p.add_argument("--grad-clip", type=float, default=1.0)
-    p.add_argument("--muon-poly", default="polar_express_5", choices=["polar_express_5", "jordan_5"])
-    p.add_argument("--K", type=int, default=4)
-    p.add_argument("--c-min", type=float, default=0.25)
-    p.add_argument("--c-max", type=float, default=0.85)
+    p.add_argument("--muon-poly", default=argparse.SUPPRESS, choices=["polar_express_5", "jordan_5"])
+    p.add_argument("--K", type=int, default=argparse.SUPPRESS)
+    p.add_argument("--c-min", type=float, default=argparse.SUPPRESS)
+    p.add_argument("--c-max", type=float, default=argparse.SUPPRESS)
     p.add_argument("--rho-half", type=float, default=0.025)
-    p.add_argument("--c-schedule", default="coherence", choices=["coherence", "fixed", "late_anneal"])
+    p.add_argument("--c-schedule", default=argparse.SUPPRESS, choices=["coherence", "fixed", "late_anneal"])
     p.add_argument("--c-anneal-start-frac", type=float, default=0.60)
     p.add_argument("--no-rms-match", action="store_true")
     p.add_argument("--safety-s8", type=float, default=1.015)
     p.add_argument("--no-adaptive-poly", action="store_true")
     p.add_argument("--fixed-schedule-mode", default=None)
-    p.add_argument("--spec-mode", default="default", choices=["default", "tilt_pow", "fans_topdamp", "bandpass", "bandpass_s0", "bandpass_sp"])
-    p.add_argument("--tilt-power", type=float, default=0.25)
+    p.add_argument(
+        "--spec-mode",
+        default=argparse.SUPPRESS,
+        choices=["sagitta_lmo", "default", "bandpass", "tilt_only", "tilt_pow", "fans_topdamp", "bandpass_s0", "bandpass_sp"],
+    )
+    p.add_argument("--tilt-power", type=float, default=argparse.SUPPRESS)
     p.add_argument("--tilt-start-frac", type=float, default=0.0)
     p.add_argument("--tilt-ramp-frac", type=float, default=0.15)
     p.add_argument("--fans-damp-alpha", type=float, default=0.60)
@@ -756,15 +781,82 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--pre-var-mode", default="none", choices=["none", "vs", "disagree"])
     p.add_argument("--pre-var-beta2", type=float, default=0.95)
     p.add_argument("--pre-var-pow", type=float, default=0.50)
-    p.add_argument("--post-norm-mode", default="none", choices=["none", "off", "normuon_row", "grad_rowcol"])
-    p.add_argument("--post-norm-beta2", type=float, default=0.95)
-    p.add_argument("--post-norm-pow", type=float, default=0.50)
+    p.add_argument("--post-norm-mode", default=argparse.SUPPRESS, choices=["none", "off", "normuon_row", "grad_rowcol"])
+    p.add_argument("--post-norm-beta2", type=float, default=argparse.SUPPRESS)
+    p.add_argument("--post-norm-pow", type=float, default=argparse.SUPPRESS)
     p.add_argument("--wd-mode", default="l2", choices=["l2", "spectral_mix", "spectral_pure"])
     p.add_argument("--swd-mix", type=float, default=0.50)
-    p.add_argument("--layer-mode", default="uniform", choices=["uniform", "step1_selective", "lr_only"])
+    p.add_argument(
+        "--layer-mode",
+        default=argparse.SUPPRESS,
+        choices=["uniform", "role_selective", "step1_selective", "lr_only"],
+    )
     p.add_argument("--aux-lr", type=float, default=8e-4)
     p.add_argument("--min-lr-ratio", type=float, default=0.1)
-    return p.parse_args()
+
+    args = p.parse_args(argv)
+    explicit = vars(args)
+    if args.optimizer is None and "opt_type" not in explicit:
+        p.error("one of --optimizer or --opt-type is required")
+
+    preset_name = args.optimizer
+    if preset_name is None:
+        ot_raw = explicit["opt_type"].strip().lower().replace("_", "-")
+        if ot_raw in ("sagion+", "sagion-plus"):
+            preset_name = "sagion+"
+        elif ot_raw == "sagitta-lmo":
+            preset_name = "sagitta-lmo"
+        elif ot_raw == "normuon":
+            preset_name = "normuon"
+
+    if preset_name is not None:
+        preset_cfg = {
+            "sagion": SAGION(),
+            "sagion+": SAGIONPlus(),
+            "sagitta-lmo": SagittaLMO(),
+            "muon": MuonPE5(),
+            "normuon": NorMuonPE5(),
+        }[preset_name]
+        defaults = {
+            "opt_type": preset_cfg.opt_type,
+            "lr": preset_cfg.lr,
+            "wd": preset_cfg.wd,
+            "muon_poly": preset_cfg.muon_poly,
+            "K": preset_cfg.K,
+            "c_min": preset_cfg.c_min,
+            "c_max": preset_cfg.c_max,
+            "c_schedule": preset_cfg.c_schedule_mode,
+            "spec_mode": preset_cfg.spec_mode,
+            "tilt_power": preset_cfg.tilt_power,
+            "post_norm_mode": preset_cfg.post_norm_mode,
+            "post_norm_beta2": preset_cfg.post_norm_beta2,
+            "post_norm_pow": preset_cfg.post_norm_pow,
+            "layer_mode": preset_cfg.layer_mode,
+        }
+        if args.optimizer is None:
+            explicit["opt_type"] = preset_cfg.opt_type
+    else:
+        defaults = {
+            "opt_type": explicit["opt_type"],
+            "lr": 0.015,
+            "wd": 0.02,
+            "muon_poly": "polar_express_5",
+            "K": 4,
+            "c_min": 0.25,
+            "c_max": 0.85,
+            "c_schedule": "coherence",
+            "spec_mode": "sagitta_lmo",
+            "tilt_power": 0.25,
+            "post_norm_mode": "none",
+            "post_norm_beta2": 0.95,
+            "post_norm_pow": 0.50,
+            "layer_mode": "uniform",
+        }
+
+    for key, val in defaults.items():
+        if key not in explicit:
+            setattr(args, key, val)
+    return args
 
 
 if __name__ == "__main__":

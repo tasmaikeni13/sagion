@@ -1,4 +1,4 @@
-"""Step 1 Curvature, Spectral Band, Gradient-Variance, and Neuron-Anisotropy Diagnostics on 125M Llama Checkpoints."""
+"""Curvature, Spectral Band, Gradient-Variance, and Neuron-Anisotropy Diagnostics on 125M Llama Checkpoints."""
 
 from __future__ import annotations
 
@@ -493,7 +493,7 @@ def main() -> None:
 
     with open(OUT_DIR / "summary.json", "w") as f:
         json.dump(all_reports, f, indent=2)
-    print(f"\nSaved Step 1 diagnostics to {OUT_DIR}", flush=True)
+    print(f"\nSaved curvature & anisotropy diagnostics to {OUT_DIR}", flush=True)
 
 
 if __name__ == "__main__":

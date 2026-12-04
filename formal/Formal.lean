@@ -6,3 +6,4 @@ import Formal.LogNewtonCurvature
 import Formal.Convergence
 import Formal.SNRSeparation
 import Formal.BandpassSagion
+import Formal.StaticCeiling

@@ -1,9 +1,9 @@
-"""Distributed XLA-compiled Muon, SAGION (FANS + Algorithm 2), and Auxiliary AdamW.
+"""Distributed XLA-compiled SAGION, SAGION+, Sagitta-LMO (FANS), Muon, NorMuon, and Auxiliary AdamW.
 
 Designed for 32-chip ZeRO-1 matrix-optimizer sharding via shard_map:
-  - 48 attention matrices (768, 768) padded to 64 -> 2 per TPU chip
-  - 36 MLP matrices (2048, 768) padded to 64 -> 2 per TPU chip
-  - Zero redundant LMO computation across the 32 chips; identical reduce-scatter +
+  - Attention matrices padded to a multiple of 32 across chips
+  - MLP matrices padded to a multiple of 32 across chips
+  - Zero redundant LMO computation across chips; identical reduce-scatter +
     all-gather communication footprint to standard DDP all-reduce.
   - Identical auxiliary AdamW optimizer on embeddings, LM head, and 1D RMSNorms.
 """
@@ -308,7 +308,9 @@ def fans_jax(
 
 @dataclasses.dataclass(frozen=True)
 class OptimizerConfig:
-    opt_type: str = "muon"  # "muon" or "sagion"
+    """Configuration for SAGION, SAGION+, Sagitta-LMO, Muon, NorMuon, and Auxiliary AdamW."""
+
+    opt_type: str = "muon"  # "muon", "normuon", "sagion", "sagion+", "sagitta_lmo"
     lr: float = 0.015
     wd: float = 0.02
     momentum_beta: float = 0.95
@@ -318,7 +320,7 @@ class OptimizerConfig:
     # Muon options
     muon_poly: str = "polar_express_5"  # "polar_express_5" or "jordan_5"
 
-    # SAGION options
+    # Sagitta-LMO / FANS options
     K: int = 6
     c_min: float = 0.25
     c_max: float = 0.85
@@ -330,8 +332,8 @@ class OptimizerConfig:
     use_adaptive_poly: bool = True
     fixed_schedule_mode: str | None = None  # None, "exact_quintic_5", "polar_express_5"
 
-    # Post-sweep exploration extensions (backward-compatible defaults)
-    spec_mode: str = "default"          # "default", "tilt_pow", "fans_topdamp", "bandpass", "bandpass_s0", "bandpass_sp"
+    # Band-Pass spectral operator & normalization options
+    spec_mode: str = "sagitta_lmo"      # "bandpass", "sagitta_lmo" (alias "default"), "tilt_only" (alias "tilt_pow"), "bandpass_s0", "bandpass_sp", "fans_topdamp"
     tilt_power: float = 0.25            # e.g. 0.25 (~sigma^{-1/4}), 0.50 (~sigma^{-1/2})
     tilt_start_frac: float = 0.0        # 0.0 = full-run; >0 = ramp in during cooldown
     tilt_ramp_frac: float = 0.15
@@ -345,7 +347,7 @@ class OptimizerConfig:
     post_norm_pow: float = 0.50         # 0.5 for NorMuon (v^{-1/2}), 0.25 for grad_rowcol
     wd_mode: str = "l2"                 # "l2", "spectral_mix", "spectral_pure"
     swd_mix: float = 0.50               # fraction of energy-matched Schatten-1 WD
-    layer_mode: str = "uniform"         # "uniform", "step1_selective", "lr_only"
+    layer_mode: str = "uniform"         # "uniform", "role_selective" (alias "step1_selective"), "lr_only"
 
     # Identical Auxiliary AdamW options
     aux_lr: float = 8e-4
@@ -359,6 +361,227 @@ class OptimizerConfig:
     warmup_steps: int = 192
     total_steps: int = 3840
     min_lr_ratio: float = 0.1
+
+
+def _canonical_opt_type(opt_type: str) -> str:
+    key = opt_type.strip().lower().replace("-", "_")
+    if key in ("muon", "muon_pe5"):
+        return "muon"
+    if key in ("normuon", "normuon_pe5"):
+        return "normuon"
+    if key in ("sagion", "sagion+", "sagion_plus", "sagitta_lmo"):
+        return key
+    raise ValueError(f"Unknown opt_type={opt_type!r}")
+
+
+def _canonical_spec_mode(spec_mode: str) -> str:
+    key = spec_mode.strip().lower()
+    if key == "default":
+        return "sagitta_lmo"
+    if key == "tilt_pow":
+        return "tilt_only"
+    if key in ("sagitta_lmo", "tilt_only", "fans_topdamp", "bandpass", "bandpass_s0", "bandpass_sp"):
+        return key
+    raise ValueError(f"Unknown spec_mode={spec_mode!r}")
+
+
+def _canonical_layer_mode(layer_mode: str) -> str:
+    key = layer_mode.strip().lower()
+    if key == "step1_selective":
+        return "role_selective"
+    if key in ("uniform", "role_selective", "lr_only"):
+        return key
+    raise ValueError(f"Unknown layer_mode={layer_mode!r}")
+
+
+def _resolve_effective_modes(cfg: OptimizerConfig) -> tuple[str, str, str, str]:
+    """Resolve canonical (opt_family, spec_mode, layer_mode, post_norm_mode) tuple."""
+    opt_raw = _canonical_opt_type(cfg.opt_type)
+    spec_mode = _canonical_spec_mode(cfg.spec_mode)
+    layer_mode = _canonical_layer_mode(cfg.layer_mode)
+    post_norm_mode = cfg.post_norm_mode
+
+    if opt_raw == "normuon":
+        opt_family = "muon"
+        if post_norm_mode == "none":
+            post_norm_mode = "normuon_row"
+    elif opt_raw == "muon":
+        opt_family = "muon"
+    elif opt_raw in ("sagion+", "sagion_plus"):
+        opt_family = "sagion"
+        if spec_mode == "sagitta_lmo":
+            spec_mode = "bandpass"
+        if layer_mode == "uniform":
+            layer_mode = "role_selective"
+    else:  # "sagion" or "sagitta_lmo"
+        opt_family = "sagion"
+
+    return opt_family, spec_mode, layer_mode, post_norm_mode
+
+
+def sagion_config(
+    lr: float = 0.015,
+    wd: float = 0.05,
+    c: float = 0.90,
+    tilt_power: float = 0.25,
+    K: int = 6,
+    momentum_beta: float = 0.95,
+    use_nesterov: bool = True,
+    c_min: float | None = None,
+    c_max: float | None = None,
+    c_schedule_mode: str = "fixed",
+    spec_mode: str = "bandpass",
+    layer_mode: str = "uniform",
+    post_norm_mode: str = "none",
+    **kwargs: Any,
+) -> OptimizerConfig:
+    """Create a SAGION preset config (Uniform Band-Pass: c=0.90, tilt_power=0.25, delta=0.05, K=6)."""
+    eff_c_min = float(c if c_min is None else c_min)
+    eff_c_max = float(c if c_max is None else c_max)
+    return OptimizerConfig(
+        opt_type="sagion",
+        lr=lr,
+        wd=wd,
+        momentum_beta=momentum_beta,
+        use_nesterov=use_nesterov,
+        K=K,
+        c_min=eff_c_min,
+        c_max=eff_c_max,
+        c_schedule_mode=c_schedule_mode,
+        spec_mode=spec_mode,
+        tilt_power=tilt_power,
+        layer_mode=layer_mode,
+        post_norm_mode=post_norm_mode,
+        **kwargs,
+    )
+
+
+def sagion_plus_config(
+    lr: float = 0.015,
+    wd: float = 0.05,
+    tilt_power: float = 0.25,
+    K: int = 6,
+    momentum_beta: float = 0.95,
+    use_nesterov: bool = True,
+    c_min: float = 0.88,
+    c_max: float = 0.96,
+    c_schedule_mode: str = "fixed",
+    spec_mode: str = "bandpass",
+    layer_mode: str = "role_selective",
+    post_norm_mode: str = "none",
+    post_norm_beta2: float = 0.95,
+    post_norm_pow: float = 0.50,
+    **kwargs: Any,
+) -> OptimizerConfig:
+    """Create a SAGION+ preset config (role-selective Attention/MLP geometry + MLP NorMuon row norm)."""
+    return OptimizerConfig(
+        opt_type="sagion",
+        lr=lr,
+        wd=wd,
+        momentum_beta=momentum_beta,
+        use_nesterov=use_nesterov,
+        K=K,
+        c_min=c_min,
+        c_max=c_max,
+        c_schedule_mode=c_schedule_mode,
+        spec_mode=spec_mode,
+        tilt_power=tilt_power,
+        layer_mode=layer_mode,
+        post_norm_mode=post_norm_mode,
+        post_norm_beta2=post_norm_beta2,
+        post_norm_pow=post_norm_pow,
+        **kwargs,
+    )
+
+
+def sagitta_lmo_config(
+    lr: float = 0.015,
+    wd: float = 0.05,
+    c: float = 0.85,
+    K: int = 6,
+    momentum_beta: float = 0.95,
+    use_nesterov: bool = True,
+    c_min: float | None = None,
+    c_max: float | None = None,
+    c_schedule_mode: str = "fixed",
+    spec_mode: str = "sagitta_lmo",
+    layer_mode: str = "uniform",
+    post_norm_mode: str = "none",
+    **kwargs: Any,
+) -> OptimizerConfig:
+    """Create a Sagitta-LMO preset config (pure monotone Sagitta Spectral Ball LMO via FANS)."""
+    eff_c_min = float(c if c_min is None else c_min)
+    eff_c_max = float(c if c_max is None else c_max)
+    return OptimizerConfig(
+        opt_type="sagion",
+        lr=lr,
+        wd=wd,
+        momentum_beta=momentum_beta,
+        use_nesterov=use_nesterov,
+        K=K,
+        c_min=eff_c_min,
+        c_max=eff_c_max,
+        c_schedule_mode=c_schedule_mode,
+        spec_mode=spec_mode,
+        layer_mode=layer_mode,
+        post_norm_mode=post_norm_mode,
+        **kwargs,
+    )
+
+
+def MuonPE5(
+    lr: float = 0.015,
+    wd: float = 0.05,
+    momentum_beta: float = 0.95,
+    use_nesterov: bool = True,
+    muon_poly: str = "polar_express_5",
+    **kwargs: Any,
+) -> OptimizerConfig:
+    """Create a Muon-PE5 preset config."""
+    return OptimizerConfig(
+        opt_type="muon",
+        lr=lr,
+        wd=wd,
+        momentum_beta=momentum_beta,
+        use_nesterov=use_nesterov,
+        muon_poly=muon_poly,
+        spec_mode="sagitta_lmo",
+        layer_mode="uniform",
+        post_norm_mode="none",
+        **kwargs,
+    )
+
+
+def NorMuonPE5(
+    lr: float = 0.015,
+    wd: float = 0.05,
+    momentum_beta: float = 0.95,
+    use_nesterov: bool = True,
+    muon_poly: str = "polar_express_5",
+    post_norm_beta2: float = 0.95,
+    post_norm_pow: float = 0.50,
+    **kwargs: Any,
+) -> OptimizerConfig:
+    """Create a NorMuon-PE5 preset config (Muon-PE5 with norm-preserving row normalization)."""
+    return OptimizerConfig(
+        opt_type="muon",
+        lr=lr,
+        wd=wd,
+        momentum_beta=momentum_beta,
+        use_nesterov=use_nesterov,
+        muon_poly=muon_poly,
+        spec_mode="sagitta_lmo",
+        layer_mode="uniform",
+        post_norm_mode="normuon_row",
+        post_norm_beta2=post_norm_beta2,
+        post_norm_pow=post_norm_pow,
+        **kwargs,
+    )
+
+
+SAGION = sagion_config
+SAGIONPlus = sagion_plus_config
+SagittaLMO = sagitta_lmo_config
 
 
 def lr_schedule_factor(step: jax.Array, cfg: OptimizerConfig) -> jax.Array:
@@ -417,6 +640,7 @@ def build_role_ids(n_layers: int = 12) -> tuple[jax.Array, jax.Array]:
 
 
 def init_matrix_group_state(n_mats: int, r: int, m_shape: int, cfg: OptimizerConfig) -> dict[str, jax.Array]:
+    _, _, layer_mode, post_norm_mode = _resolve_effective_modes(cfg)
     c0 = cfg.c_max if cfg.c_schedule_mode == "late_anneal" else 0.5 * (cfg.c_min + cfg.c_max)
     kap0 = c0 * float(r)
     beta0 = math.sqrt(max(kap0 * (2.0 - c0), 1e-8))
@@ -425,11 +649,37 @@ def init_matrix_group_state(n_mats: int, r: int, m_shape: int, cfg: OptimizerCon
         "tilde_lam": jnp.full((n_mats,), 1.0 / beta0, dtype=jnp.float32),
         "rho_bar": jnp.full((n_mats,), cfg.rho_half, dtype=jnp.float32),
     }
-    if cfg.post_norm_mode not in ("none", "off") or cfg.layer_mode == "step1_selective":
+    if post_norm_mode not in ("none", "off") or layer_mode == "role_selective":
         st["v_row"] = jnp.zeros((n_mats, m_shape), dtype=jnp.float32)
         st["v_col"] = jnp.zeros((n_mats, r), dtype=jnp.float32)
     if cfg.pre_var_mode != "none":
         st["v_mat"] = jnp.zeros((n_mats, m_shape, r), dtype=jnp.float32)
+    return st
+
+
+def init_sagion_state(shape: tuple[int, int], cfg: OptimizerConfig | None = None) -> dict[str, jax.Array]:
+    """Initialize optimizer state for a single 2D matrix of shape `(m_rows, n_cols)`."""
+    if len(shape) != 2:
+        raise ValueError(f"Expected 2D matrix shape, got {shape!r}")
+    if cfg is None:
+        cfg = SAGION()
+    _, _, layer_mode, post_norm_mode = _resolve_effective_modes(cfg)
+    m_rows, n_cols = int(shape[0]), int(shape[1])
+    r = min(m_rows, n_cols)
+    c0 = cfg.c_max if cfg.c_schedule_mode == "late_anneal" else 0.5 * (cfg.c_min + cfg.c_max)
+    kap0 = c0 * float(r)
+    beta0 = math.sqrt(max(kap0 * (2.0 - c0), 1e-8))
+    st: dict[str, jax.Array] = {
+        "m": jnp.zeros((m_rows, n_cols), dtype=jnp.float32),
+        "tilde_lam": jnp.asarray(1.0 / beta0, dtype=jnp.float32),
+        "rho_bar": jnp.asarray(cfg.rho_half, dtype=jnp.float32),
+        "step": jnp.asarray(0, dtype=jnp.int32),
+    }
+    if post_norm_mode not in ("none", "off") or layer_mode == "role_selective":
+        st["v_row"] = jnp.zeros((m_rows,), dtype=jnp.float32)
+        st["v_col"] = jnp.zeros((n_cols,), dtype=jnp.float32)
+    if cfg.pre_var_mode != "none":
+        st["v_mat"] = jnp.zeros((m_rows, n_cols), dtype=jnp.float32)
     return st
 
 
@@ -467,19 +717,25 @@ def _single_matrix_update(
     v_row_prev: jax.Array | None,
     v_col_prev: jax.Array | None,
     v_mat_prev: jax.Array | None,
-    mup_scale: jax.Array,
-    role_id: jax.Array,
-    lr_t: jax.Array,
-    step: jax.Array,
+    mup_scale: jax.Array | float,
+    role_id: jax.Array | int,
+    lr_t: jax.Array | float,
+    step: jax.Array | int,
     cfg: OptimizerConfig,
 ) -> tuple[jax.Array, dict[str, jax.Array], dict[str, jax.Array]]:
+    opt_family, spec_mode, layer_mode, post_norm_mode = _resolve_effective_modes(cfg)
+    mup_scale_arr = jnp.asarray(mup_scale, dtype=jnp.float32)
+    role_id_arr = jnp.asarray(role_id, dtype=jnp.int32)
+    lr_arr = jnp.asarray(lr_t, dtype=jnp.float32)
+    step_arr = jnp.asarray(step, dtype=jnp.int32)
+
     r = min(W.shape)
     alpha = 1.0 - cfg.momentum_beta
     M_cur = cfg.momentum_beta * m_prev + alpha * G
     M_lmo = (alpha * G + cfg.momentum_beta * M_cur) if cfg.use_nesterov else M_cur
 
-    is_active = mup_scale > 0.0
-    t_next = step.astype(jnp.float32) + 1.0
+    is_active = mup_scale_arr > 0.0
+    t_next = step_arr.astype(jnp.float32) + 1.0
 
     # Optional pre-orthogonalization variance scaling
     M_in = M_lmo
@@ -494,23 +750,23 @@ def _single_matrix_update(
         M_in = M_lmo / jnp.power(v_hat + eps_rel, cfg.pre_var_pow)
         new_v_mat = jnp.where(is_active, v_mat_new, v_mat_prev)
 
-    # Layer-selective parameters (when layer_mode == "step1_selective")
-    is_qk = (role_id == 0) | (role_id == 1)
-    is_v = (role_id == 2)
-    is_o = (role_id == 3)
-    is_mlp = role_id >= 4
+    # Role-selective Attention-vs-MLP geometry (for SAGION+)
+    is_qk = (role_id_arr == 0) | (role_id_arr == 1)
+    is_v = role_id_arr == 2
+    is_o = role_id_arr == 3
+    is_mlp = role_id_arr >= 4
 
-    if cfg.opt_type == "muon":
+    if opt_family == "muon":
         sched: Sequence[tuple[float, float, float]] = (
             POLAR_EXPRESS_5_OFFICIAL if cfg.muon_poly == "polar_express_5" else (JORDAN_MUON_5,) * 5
         )
         frob_safety = 1.01 if cfg.muon_poly == "polar_express_5" else 1.0
         lmo_pe = muon_ns_jax(M_in, schedule=sched, frob_safety=frob_safety)
 
-        if cfg.spec_mode == "tilt_pow":
+        if spec_mode == "tilt_only":
             # Compute matrix-free spectral tilt (sigma_hat + delta)^{-p}
             eff_tilt_p = cfg.tilt_power
-            if cfg.layer_mode == "step1_selective":
+            if layer_mode == "role_selective":
                 eff_tilt_p = jnp.where(is_v, 0.35, jnp.where(is_mlp, 0.20, 0.25))
             T_r = _spectral_tilt_operator(M_in, -lmo_pe, delta=_INV_SQRT_DELTA, tilt_power=eff_tilt_p)
             delta_tilt = _apply_right_operator(lmo_pe, T_r)
@@ -521,7 +777,7 @@ def _single_matrix_update(
             if cfg.tilt_start_frac > 0.0:
                 start_s = cfg.tilt_start_frac * float(max(cfg.total_steps, 1))
                 span_s = max(cfg.tilt_ramp_frac * float(max(cfg.total_steps, 1)), 1.0)
-                w_ramp = jnp.clip((step.astype(jnp.float32) - start_s) / span_s, 0.0, 1.0)
+                w_ramp = jnp.clip((step_arr.astype(jnp.float32) - start_s) / span_s, 0.0, 1.0)
                 delta_mix = (1.0 - w_ramp) * lmo_pe + w_ramp * delta_tilt
                 rms_mix = jnp.maximum(jnp.sqrt(jnp.mean(delta_mix ** 2)), 1e-12)
                 delta = delta_mix * (rms_pe / rms_mix)
@@ -537,13 +793,13 @@ def _single_matrix_update(
         polar_frac = jnp.asarray(1.0, dtype=jnp.float32)
         denom = jnp.asarray(1.0, dtype=jnp.float32)
         clipped_step = jnp.asarray(0.0, dtype=jnp.float32)
-    elif cfg.opt_type == "sagion":
+    elif opt_family == "sagion":
         # Signed gradient-momentum coherence before updating M_t (Theorem 12)
         g_f = jnp.linalg.norm(G)
         mp_f = jnp.linalg.norm(m_prev)
         dot_gm = jnp.sum(G * m_prev)
         rho_inst = jnp.where(
-            step > 0,
+            step_arr > 0,
             jnp.clip(dot_gm / jnp.maximum(g_f * mp_f, 1e-12), -1.0, 1.0),
             jnp.asarray(cfg.rho_half, dtype=jnp.float32),
         )
@@ -551,7 +807,7 @@ def _single_matrix_update(
         if cfg.c_schedule_mode == "late_anneal":
             start_s = cfg.c_anneal_start_frac * float(max(cfg.total_steps, 1))
             span_s = max((1.0 - cfg.c_anneal_start_frac) * float(max(cfg.total_steps, 1)), 1.0)
-            frac = jnp.clip((step.astype(jnp.float32) - start_s) / span_s, 0.0, 1.0)
+            frac = jnp.clip((step_arr.astype(jnp.float32) - start_s) / span_s, 0.0, 1.0)
             c_t = cfg.c_min + (cfg.c_max - cfg.c_min) * 0.5 * (1.0 + jnp.cos(math.pi * frac))
         elif cfg.c_schedule_mode == "fixed" or abs(cfg.c_max - cfg.c_min) < 1e-8:
             c_t = jnp.asarray(cfg.c_min, dtype=jnp.float32)
@@ -559,7 +815,7 @@ def _single_matrix_update(
             pos_rho = jnp.maximum(rho_bar, 0.0)
             z_t = pos_rho / (pos_rho + cfg.rho_half)
             c_t = cfg.c_min + (cfg.c_max - cfg.c_min) * z_t
-        if cfg.layer_mode == "step1_selective":
+        if layer_mode == "role_selective":
             # Tail trim aggressively on low-SNR Q/K, keep full tail on productive MLP
             c_t = jnp.where(is_qk, jnp.minimum(c_t, 0.88), jnp.where(is_mlp, 0.96, 0.92))
         kap_t = c_t * float(r)
@@ -575,12 +831,12 @@ def _single_matrix_update(
             safety_s8=cfg.safety_s8,
             use_adaptive_poly=cfg.use_adaptive_poly,
             sched_override=sched_override,
-            high_prec_k0=(cfg.spec_mode == "bandpass_sp"),
+            high_prec_k0=(spec_mode == "bandpass_sp"),
         )
         new_tilde = jnp.where(m_frob > 1e-12, lam_next / jnp.maximum(m_frob, 1e-12), tilde_lam_prev)
         new_rho = rho_bar
 
-        if cfg.spec_mode == "fans_topdamp":
+        if spec_mode == "fans_topdamp":
             lmo_pe = muon_ns_jax(M_in, schedule=POLAR_EXPRESS_5_OFFICIAL, frob_safety=1.01)
             C_K = info["C_K"]
             I_r = jnp.eye(r, dtype=jnp.float32)
@@ -600,10 +856,10 @@ def _single_matrix_update(
             rms_pe = jnp.maximum(jnp.sqrt(jnp.mean(lmo_pe ** 2)), 1e-12)
             rms_raw = jnp.maximum(jnp.sqrt(jnp.mean(delta_raw ** 2)), 1e-12)
             delta = delta_raw * (rms_pe / rms_raw)
-        elif cfg.spec_mode == "bandpass":
+        elif spec_mode == "bandpass":
             lmo_pe = muon_ns_jax(M_in, schedule=POLAR_EXPRESS_5_OFFICIAL, frob_safety=1.01)
             eff_tilt_p = cfg.tilt_power
-            if cfg.layer_mode == "step1_selective":
+            if layer_mode == "role_selective":
                 eff_tilt_p = jnp.where(is_v, 0.35, jnp.where(is_mlp, 0.20, 0.25))
             T_r = _spectral_tilt_operator(M_in, -lmo_pe, delta=_INV_SQRT_DELTA, tilt_power=eff_tilt_p)
             delta_bp = _apply_right_operator(lmo, T_r)
@@ -611,10 +867,10 @@ def _single_matrix_update(
             target_rms = jnp.maximum(jnp.sqrt(jnp.mean(lmo_pe ** 2)), 1e-12)
             cur_rms = jnp.maximum(jnp.sqrt(jnp.mean(delta_bp ** 2)), 1e-12)
             delta = delta_bp * (target_rms / cur_rms)
-        elif cfg.spec_mode == "bandpass_sp":
+        elif spec_mode == "bandpass_sp":
             # Single-polar Augmented Polar identity: B_fans = 0.5*(X_tail^T M + M^T X_tail) + lam * C_K
             eff_tilt_p = cfg.tilt_power
-            if cfg.layer_mode == "step1_selective":
+            if layer_mode == "role_selective":
                 eff_tilt_p = jnp.where(is_v, 0.35, jnp.where(is_mlp, 0.20, 0.25))
             transposed = W.shape[0] < W.shape[1]
             M_w = (M_in.T if transposed else M_in).astype(jnp.float32)
@@ -625,9 +881,9 @@ def _single_matrix_update(
             target_rms = jnp.maximum(jnp.sqrt(jnp.mean(lmo ** 2)), 1e-12)
             cur_rms = jnp.maximum(jnp.sqrt(jnp.mean(delta_bp ** 2)), 1e-12)
             delta = delta_bp * (target_rms / cur_rms)
-        elif cfg.spec_mode == "bandpass_s0":
+        elif spec_mode == "bandpass_s0":
             eff_tilt_p = cfg.tilt_power
-            if cfg.layer_mode == "step1_selective":
+            if layer_mode == "role_selective":
                 eff_tilt_p = jnp.where(is_v, 0.35, jnp.where(is_mlp, 0.20, 0.25))
             T_r = _spectral_tilt_from_s0(info["S0_hat"], tilt_power=eff_tilt_p)
             delta_bp = _apply_right_operator(lmo, T_r)
@@ -645,15 +901,15 @@ def _single_matrix_update(
         denom = info["denom"]
         clipped_step = jnp.abs(info["clipped_step"])
     else:
-        raise ValueError(f"Unknown opt_type={cfg.opt_type}")
+        raise ValueError(f"Unknown opt_family={opt_family}")
 
     # Optional post-orthogonalization neuron / gradient-variance normalization (norm-preserving)
     new_v_row = v_row_prev
     new_v_col = v_col_prev
-    if (cfg.post_norm_mode != "off") and (cfg.post_norm_mode != "none" or cfg.layer_mode == "step1_selective"):
+    if (post_norm_mode != "off") and (post_norm_mode != "none" or layer_mode == "role_selective"):
         assert v_row_prev is not None and v_col_prev is not None
         bc2 = 1.0 - (cfg.post_norm_beta2 ** t_next)
-        if cfg.post_norm_mode == "normuon_row" or (cfg.layer_mode == "step1_selective" and cfg.post_norm_mode == "none"):
+        if post_norm_mode == "normuon_row" or (layer_mode == "role_selective" and post_norm_mode == "none"):
             row_sq = jnp.mean(delta * delta, axis=1)
             vr_next = cfg.post_norm_beta2 * v_row_prev + (1.0 - cfg.post_norm_beta2) * row_sq
             vr_hat = vr_next / jnp.maximum(bc2, 1e-8)
@@ -664,13 +920,13 @@ def _single_matrix_update(
             norm_orig = jnp.linalg.norm(delta)
             norm_new = jnp.maximum(jnp.linalg.norm(delta_n), 1e-12)
             delta_normed = delta_n * (norm_orig / norm_new)
-            if cfg.layer_mode == "step1_selective" and cfg.post_norm_mode == "none":
+            if layer_mode == "role_selective" and post_norm_mode == "none":
                 delta = jnp.where(is_mlp, delta_normed, delta)
             else:
                 delta = delta_normed
             new_v_row = jnp.where(is_active, vr_next, v_row_prev)
             new_v_col = v_col_prev
-        elif cfg.post_norm_mode == "grad_rowcol":
+        elif post_norm_mode == "grad_rowcol":
             row_sq = jnp.mean(G * G, axis=1)
             col_sq = jnp.mean(G * G, axis=0)
             vr_next = cfg.post_norm_beta2 * v_row_prev + (1.0 - cfg.post_norm_beta2) * row_sq
@@ -687,16 +943,16 @@ def _single_matrix_update(
             new_v_row = jnp.where(is_active, vr_next, v_row_prev)
             new_v_col = jnp.where(is_active, vc_next, v_col_prev)
 
-    # Layer-selective LR scaling
+    # Role-selective LR scaling
     role_lr_mult = jnp.asarray(1.0, dtype=jnp.float32)
-    if cfg.layer_mode in ("step1_selective", "lr_only"):
+    if layer_mode in ("role_selective", "lr_only"):
         role_lr_mult = jnp.where(is_qk, 0.85, jnp.where(is_v, 0.80, jnp.where(is_o, 0.95, jnp.where(is_mlp, 1.15, 1.0))))
 
-    eff_lr = lr_t * mup_scale * role_lr_mult
+    eff_lr = lr_arr * mup_scale_arr * role_lr_mult
 
     # Weight decay (L2 vs energy-matched Schatten-1 / nuclear WD)
     if cfg.wd_mode == "l2":
-        W_decayed = (1.0 - lr_t * cfg.wd) * W
+        W_decayed = (1.0 - lr_arr * cfg.wd) * W
     else:
         P_w = -muon_ns_jax(W, schedule=POLAR_EXPRESS_5_OFFICIAL, frob_safety=1.01)
         nuc_w = jnp.maximum(jnp.sum(W * P_w), 1e-8)
@@ -704,7 +960,7 @@ def _single_matrix_update(
         swd_term = (cfg.wd * (frob_sq_w / nuc_w)) * P_w
         mix = 1.0 if cfg.wd_mode == "spectral_pure" else cfg.swd_mix
         decay_term = (1.0 - mix) * (cfg.wd * W) + mix * swd_term
-        W_decayed = W - lr_t * decay_term
+        W_decayed = W - lr_arr * decay_term
 
     W_next = jnp.where(is_active, W_decayed + eff_lr * delta, W)
     M_next = jnp.where(is_active, M_cur, m_prev)
@@ -734,6 +990,54 @@ def _single_matrix_update(
         "w_rms": w_rms,
         "active": is_active.astype(jnp.float32),
     }
+    return W_next, next_state, diag
+
+
+def sagion_update(
+    W: jax.Array,
+    G: jax.Array,
+    state: dict[str, jax.Array],
+    lr: float | jax.Array,
+    cfg: OptimizerConfig | None = None,
+    mup_scale: float | jax.Array = 1.0,
+    role_id: int | jax.Array = 0,
+    step: int | jax.Array | None = None,
+) -> tuple[jax.Array, dict[str, jax.Array], dict[str, jax.Array]]:
+    """Single-matrix update step for 2D weights using SAGION / SAGION+ / Sagitta-LMO / Muon.
+
+    Args:
+        W: 2D weight matrix of shape `(d_out, d_in)` (or `(m, n)`).
+        G: 2D gradient matrix of identical shape to `W`.
+        state: State dict returned by `init_sagion_state(W.shape, cfg)`.
+        lr: Scalar step size (or scheduled LR).
+        cfg: `OptimizerConfig` (defaults to `SAGION()` if `None`).
+        mup_scale: Rectangular scaling multiplier (`1.0` default, or `sqrt(d_out / d_in)`).
+        role_id: Matrix role for `SAGION+` (`0/1=Q/K, 2=V, 3=O, 4..6=MLP, -1=neutral`).
+        step: Optional explicit integer step; defaults to `state.get("step", 0)`.
+
+    Returns:
+        `(W_next, next_state, diag)` where `next_state` increments `"step"`.
+    """
+    if cfg is None:
+        cfg = SAGION()
+    step_val = state.get("step", jnp.asarray(0, dtype=jnp.int32)) if step is None else step
+    step_arr = jnp.asarray(step_val, dtype=jnp.int32)
+    W_next, next_state, diag = _single_matrix_update(
+        W=jnp.asarray(W),
+        G=jnp.asarray(G),
+        m_prev=state["m"],
+        tilde_lam_prev=state["tilde_lam"],
+        rho_bar_prev=state["rho_bar"],
+        v_row_prev=state.get("v_row"),
+        v_col_prev=state.get("v_col"),
+        v_mat_prev=state.get("v_mat"),
+        mup_scale=jnp.asarray(mup_scale, dtype=jnp.float32),
+        role_id=jnp.asarray(role_id, dtype=jnp.int32),
+        lr_t=jnp.asarray(lr, dtype=jnp.float32),
+        step=step_arr,
+        cfg=cfg,
+    )
+    next_state["step"] = step_arr + 1
     return W_next, next_state, diag
 
 
@@ -797,3 +1101,30 @@ def aux_adamw_step(
         new_m[name] = m
         new_v[name] = v
     return new_params, {"m": new_m, "v": new_v}
+
+
+__all__ = [
+    "OptimizerConfig",
+    "SAGION",
+    "SAGIONPlus",
+    "SagittaLMO",
+    "MuonPE5",
+    "NorMuonPE5",
+    "sagion_config",
+    "sagion_plus_config",
+    "sagitta_lmo_config",
+    "fans_jax",
+    "lr_schedule_factor",
+    "pack_matrix_groups",
+    "unpack_matrix_groups",
+    "build_mup_scales",
+    "build_role_ids",
+    "init_matrix_group_state",
+    "init_sagion_state",
+    "sagion_update",
+    "matrix_shard_step",
+    "init_aux_state",
+    "aux_adamw_step",
+    "make_bf16_safe_minimax_schedule",
+    "muon_ns_jax",
+]

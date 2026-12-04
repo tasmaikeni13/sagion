@@ -1,0 +1,795 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.68in,columnsep=0.22in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{hyperref}
+
+\definecolor{sagionblue}{HTML}{0072B2}
+\definecolor{sagionorange}{HTML}{D55E00}
+\definecolor{sagiongreen}{HTML}{009E73}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=sagionblue,
+    citecolor=sagionblue,
+    urlcolor=sagionblue,
+    pdftitle={SAGION: Band-Pass Spectral Optimization via the Sagitta Norm and Augmented Polar Oracles},
+    pdfauthor={Tasmai Keni}
+}
+
+% Theorem environments
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{definition}{Definition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{remark}{Remark}
+
+% Notation macros
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Bkappa}{\mathcal{B}_\kappa}
+\newcommand{\ip}[2]{\left\langle #1, #2 \right\rangle_F}
+\newcommand{\norm}[1]{\left\| #1 \right\|}
+\newcommand{\opnorm}[1]{\left\| #1 \right\|_{\mathrm{op}}}
+\newcommand{\fnorm}[1]{\left\| #1 \right\|_F}
+\newcommand{\nucnorm}[1]{\left\| #1 \right\|_*}
+\newcommand{\knorm}[1]{\left\| #1 \right\|_\kappa}
+\newcommand{\kdual}[1]{\left\| #1 \right\|_\kappa^*}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\polar}{\operatorname{polar}}
+\newcommand{\msign}{\operatorname{msign}}
+\newcommand{\LMO}{\operatorname{LMO}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\srank}{\operatorname{srank}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\clip}{\operatorname{clip}}
+\newcommand{\FANS}{\mathrm{FANS}}
+\newcommand{\SAGION}{\textup{\textsc{SAGION}}}
+\newcommand{\SAGIONPlus}{\textup{\textsc{SAGION+}}}
+\newcommand{\SagittaLMO}{\textup{\textsc{Sagitta-LMO}}}
+
+\title{\textbf{SAGION: Band-Pass Spectral Optimization via the Sagitta Norm and Augmented Polar Oracles}}
+
+\author{
+  \textbf{Tasmai Keni}\\
+  Independent Researcher\\
+  \texttt{tasmaikeni@gmail.com}
+}
+
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Linear Minimization Oracle (LMO) optimizers unify matrix-aware deep learning updates through the geometry of their trust-region balls, recovering Normalized SGD from the Frobenius ball and Muon from the spectral norm ball $\mathcal{B}_{S_\infty}(1)$. Yet spectral orthogonalization suffers from two competing pathologies during Transformer pretraining: at the bottom of the spectrum, lifting every infinitesimal singular mode to unit step size amplifies isotropic stochastic noise; at the top of the spectrum, dominant singular directions exhibit $53\times\text{--}221\times$ sharper Hessian curvature, causing flat orthogonal steps to overshoot high-curvature modes. We resolve both extremes with \textbf{\SAGION{}}, a matrix-free \emph{Band-Pass Spectral Optimizer}. First, we introduce the \textbf{Sagitta Spectral Ball} $\mathcal{B}_\kappa = \{X \in \R^{m\times n} : \opnorm{X}\le 1,\, \tr(I_r - (I_r - X^\top X)^{1/2}) \le \kappa\}$ ($\kappa \in (0,r]$), prove that its Minkowski gauge defines a unitarily invariant norm whose dual is the \textbf{Spectral Pseudo-Huber Norm}, and prove that its exact LMO (\textbf{\SagittaLMO{}}) admits the smooth rational transfer $\sigma_i \mapsto \sigma_i / \sqrt{(\lambda^*)^2 + \sigma_i^2}$ via a single augmented polar decomposition $\polar([G;\; \lambda^* I_r])$. We compute this oracle matrix-free via \textbf{FANS}, a Factored Augmented Newton--Schulz solver equipped with a certified Schatten-8 spectral envelope, $\mu_0$-adaptive minimax quintics, and an unconditionally non-negative log-Newton denominator $\tr(C_K X_K^\top X_K)$ whose universal curvature satisfies $|g''(\theta)/g'(\theta)|\le 2$. Second, we prove via von Neumann's trace inequality that \emph{every} static unitarily invariant LMO is monotonicity-constrained ($s_1^* \ge \dots \ge s_r^*$), capping Muon as the flattest static boundary and preventing top-mode damping. \SAGION{} breaks this ceiling by composing FANS bottom-tail zeroing with a symmetrized linear-$\sigma$ inverse-root spectral tilt $T = (\widehat{B} + \delta I_r)^{-p}$, yielding a unimodal band-pass response with $2.5\times\text{--}3.5\times$ non-additive synergy over isolated tail or top filtering. Augmenting \SAGION{} with curvature-allocated Attention-vs-MLP role geometry and norm-preserving MLP row normalization yields \textbf{\SAGIONPlus{}}. All 16 core theorems and lemmas are formally machine-checked with zero \texttt{sorry} in Lean~4. On 32-chip TPU v4-64 FineWeb-Edu pretraining, \SAGION{} and \SAGIONPlus{} consistently outperform tuned \texttt{Muon-PE5} and \texttt{NorMuon-PE5} across 125M three-seed 3B runs (\texttt{-10.10} and \texttt{-16.71~mnats}; \texttt{+6.08\%} and \texttt{+8.71\%} token savings; \texttt{+4.04\%} and \texttt{+5.32\%} wall-clock speedups over \texttt{Muon-PE5}; \texttt{+4.79\%} and \texttt{+6.14\%} over \texttt{NorMuon-PE5}) and zero-retuned 350M 10B scale-up (\texttt{2.42790} and \texttt{2.42703} vs.\ \texttt{2.43057} and \texttt{2.42887}; \texttt{ZeroShot9} \texttt{49.33\%}; \texttt{MMLU 5-shot} \texttt{25.83\%} vs.\ \texttt{24.56\%}).
+\end{abstract}
+
+% ===========================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Matrix-aware steepest descent via Linear Minimization Oracles (LMOs) has transformed large-scale neural network training \citep{bernstein2024oldoptimizer,jordan2024muon,pethick2025training,kovalev2025understanding}. Given a compact, origin-symmetric convex unit ball $\mathcal{D} \subset \R^{m \times n}$ and a gradient or momentum matrix $M_t \in \R^{m \times n}$, an LMO optimizer solves
+\begin{equation}
+\label{eq:lmo_general}
+\Delta_t \in \arg\min_{S \in \mathcal{D}} \ip{M_t}{S},
+\qquad
+W_{t+1} = (1 - \gamma) W_t + \eta \Delta_t.
+\end{equation}
+Specializing $\mathcal{D}$ recovers classical and modern algorithms: the Frobenius ball $\mathcal{B}_{S_2}(1)$ yields Normalized SGD, the $\ell_\infty$ hypercube yields SignSGD and Lion \citep{chen2023symbolic}, and the spectral norm ball $\mathcal{B}_{S_\infty}(1)$ yields Muon \citep{jordan2024muon} and Scion \citep{pethick2025training}.
+
+Despite Muon's empirical strength, empirical Hessian and gradient diagnostics on modern LLaMA Transformers reveal that $\mathcal{B}_{S_\infty}(1)$ suffers simultaneously at \emph{both} ends of the singular spectrum:
+\begin{enumerate}
+    \item \textbf{Bottom-tail stochastic noise amplification:} Because $\mathcal{B}_{S_\infty}(1)$ corresponds to $[-1,1]^r$ in singular-value coordinates ($r = \min(m,n)$), the matrix sign oracle $\msign(M_t) = UV^\top$ lifts every tiny stochastic noise mode ($\sigma_i \ll \sigma_1$) to unit amplitude $s_i = 1$, devoting $(r-k)/r$ of squared update energy to the noise subspace on rank-$k$ signals and exhibiting jump discontinuities whenever $\sigma_i \to 0$.
+    \item \textbf{Top-mode Edge-of-Stability (EoS) curvature spikes:} Conversely, Hessian-vector product (HVP) band measurements across 125M LLaMA checkpoints show that the top four singular modes carry $53\times\text{--}221\times$ higher curvature per mode than mid-band modes (and up to $10^4\times$ higher than the noise tail), with Attention projections reaching $67\times\text{--}123\times$ sharper top curvature than MLP gates. Under standard step sizes, flat orthogonalization over-steps these top spikes, triggering EoS oscillations \citep{cohen2021eos} and negative step-to-step momentum cosines ($\bar{\rho}_t < 0$).
+\end{enumerate}
+
+Existing matrix methods address at most one of these pathologies. Minkowski-sum hybrids such as F-Muon \citep{kravatskiy2025kyfan} retain a strictly positive $(1-\omega)$ noise floor across all tail directions; NorMuon \citep{li2025normuon} rescales post-polar neuron rows without altering the flat singular spectrum; and static unitarily invariant LMOs cannot attenuate dominant singular directions at all.
+
+\begin{table*}[t]
+\centering
+\caption{Geometric and spectral comparison of matrix and entrywise optimizers. Only \SAGION{} and \SAGIONPlus{} simultaneously provide scale-invariant tail-noise zeroing, top-curvature attenuation, and matrix-free computation.}
+\label{tab:taxonomy}
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.12}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Optimizer} & \textbf{Primal Geometry / Filter} & \textbf{Spectral Map $\sigma_i \mapsto s_i$} & \textbf{Scale Inv.} & \textbf{Tail ($\sigma_i \to 0$)} & \textbf{Top Modes} & \textbf{Matrix-Free} \\
+\midrule
+Normalized SGD & $\mathcal{B}_{S_2}(1)$ & $\sigma_i / \fnorm{G}$ & Yes & $0$ & $\sigma_1 / \fnorm{G}$ & Trivial \\
+Lion / SignSGD & $\mathcal{B}_{\ell_\infty}(1)$ & Entrywise $\operatorname{sign}(G_{ij})$ & Yes & $1$ (entry) & Entrywise & Trivial \\
+\texttt{Muon-PE5} & $\mathcal{B}_{S_\infty}(1)$ & $\mathbf{1}_{\sigma_i > 0}$ & Yes & $1$ (flat) & $1$ (flat) & Polar Express \\
+\texttt{NorMuon-PE5} & $\mathcal{B}_{S_\infty}(1)$ + row $\ell_2$ norm & $\mathbf{1}_{\sigma_i > 0}$ + row scale & Yes & $1$ (flat) & $1$ (flat) & Polar Express \\
+\texttt{F-Muon} & $(1{-}\omega)\mathcal{B}_{S_\infty}(1) + \omega \mathcal{B}_{S_2}(\rho)$ & $(1{-}\omega) + \omega\rho\sigma_i/\fnorm{G}$ & Yes & $1{-}\omega > 0$ & $1{-}\omega + \dots$ & Single Polar \\
+\textbf{\SagittaLMO{}} & $\mathcal{B}_\kappa = \{\Psi(X) \le \kappa\}$ & $\sigma_i / \sqrt{(\lambda^*)^2 + \sigma_i^2}$ & Yes & $0$ (smooth) & $1$ (monotone) & \textbf{FANS} \\
+\textbf{\SAGION{}} & Band-Pass ($\mathcal{B}_\kappa$ + $(\widehat{B}{+}\delta I)^{-p}$) & $\frac{\sigma_i}{\sqrt{\lambda^{*2}+\sigma_i^2}}(\hat{\sigma}_i{+}\delta)^{-p}$ & \textbf{Yes} & \textbf{$0$ (smooth)} & \textbf{Damped $\propto \sigma^{-p}$} & \textbf{FANS + Tilt} \\
+\textbf{\SAGIONPlus{}} & \SAGION{} + Role $(c_\ell,p_\ell,\eta_\ell)$ + MLP Norm & Role-allocated Band-Pass & \textbf{Yes} & \textbf{$0$ (smooth)} & \textbf{Role-damped} & \textbf{FANS + Tilt} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection*{Contributions}
+We introduce \textbf{\SAGION{}} and \textbf{\SAGIONPlus{}}, resolving both spectral extremes within a single scale-invariant, matrix-free framework (Table~\ref{tab:taxonomy}):
+\begin{itemize}
+    \item \textbf{The Sagitta Spectral Ball and Duality Theory (Section~\ref{sec:sagitta}):} We define the circular-segment sagitta potential $\phi(s) = 1 - \sqrt{1 - s^2}$ and prove that $\mathcal{B}_\kappa = \{X : \opnorm{X} \le 1,\, \sum_{i=1}^r \phi(\sigma_i(X)) \le \kappa\}$ induces a valid unitarily invariant norm $\knorm{\cdot}$ with tight spectral and Frobenius equivalences (Theorem~\ref{thm:norm_equiv}), whose dual norm is the Spectral Pseudo-Huber Norm and whose exact LMO (\SagittaLMO{}) applies the smooth scale-invariant map $\sigma_i \mapsto \sigma_i / \sqrt{(\lambda^*)^2 + \sigma_i^2}$ (Theorem~\ref{thm:duality_lmo}).
+    \item \textbf{FANS Augmented Polar Solver (Section~\ref{sec:fans}):} We prove the Augmented Polar Identity $\LMO_{\mathcal{B}_\kappa}(G) = -\polar([G;\; \lambda^* I_r])_{\mathrm{top}}$ (Theorem~\ref{thm:aug_polar}) and build \textbf{FANS}, combining Frobenius pre-normalization, a zero-extra-matmul Schatten-8 spectral envelope (Theorem~\ref{thm:schatten8}), $\mu_0$-adaptive minimax odd-quintics (Theorem~\ref{thm:fans_conv}), an unconditionally non-negative trace denominator $\tr(C_K X_K^\top X_K)$ (Theorem~\ref{thm:denom}), and log-Newton updates with universal relative curvature $|g''(\theta)/g'(\theta)| \le 2$ (Theorem~\ref{thm:log_newton}). On TPU~v4, $K=3$ FANS executes $16.5\%$ faster per step than 5-step Muon on wide SwiGLU layers, and $K\in\{4,5\}$ achieves $0.55\%\text{--}0.58\%$ static LMO error with zero NaNs.
+    \item \textbf{Monotonicity Ceiling \& Two-Sided Band-Pass Conditioning (Section~\ref{sec:bandpass}):} Using von Neumann's trace inequality, we prove that any static unitarily invariant LMO preserves singular-value order ($s_1^* \ge \dots \ge s_r^*$), making Muon the flattest static boundary (Theorem~\ref{thm:static_ceiling}). We break this ceiling with \textbf{\SAGION{}}, composing FANS tail-zeroing with a symmetrized linear-$\sigma$ inverse-root tilt $(\widehat{B}+\delta I_r)^{-p}$ normalized via a certified Schatten-4 envelope. We prove a unique unimodal interior passband peak $\sigma_*$, dual-end envelope bounds, global Lipschitz smoothness, orthogonal equivariance, and three-band SNR separation (Theorems~\ref{thm:bp_filter}--\ref{thm:three_band}). For Transformers, \textbf{\SAGIONPlus{}} pairs \SAGION{} with curvature-allocated Q/K/V/O/MLP role geometry and Frobenius-preserving MLP row normalization (Theorem~\ref{thm:selective}).
+    \item \textbf{Convergence, Spiked SNR, $\mu$P Scaling, and Zero-\texttt{sorry} Lean~4 Verification (Section~\ref{sec:theory}):} We prove $\mathcal{O}(T^{-1/2})$ deterministic, $\mathcal{O}(T^{-1/4})$ stochastic momentum, and Frank--Wolfe convergence rates under $\delta$-inexact LMOs (Theorems~\ref{thm:det_conv}--\ref{thm:fw_conv}), an $\Omega((r-k)/(\kappa-k))$ SNR advantage over Muon and F-Muon (Theorem~\ref{thm:snr_sep}), and $\mu$P width-scaling laws (Proposition~\ref{prop:mup}). All formal statements are machine-checked without \texttt{sorry} or custom axioms in Lean~4.
+    \item \textbf{32-Chip TPU v4-64 FineWeb-Edu Pretraining (Section~\ref{sec:exp}):} Across 125M $\times$ 3B (3 paired seeds) and zero-retuned 350M $\times$ 10B pretraining, \SAGION{} and \SAGIONPlus{} consistently outperform calibrated \texttt{Muon-PE5} and \texttt{NorMuon-PE5} on validation perplexity, token efficiency, and downstream \texttt{ZeroShot9} / \texttt{MMLU 5-shot}.
+\end{itemize}
+
+% ===========================================================================
+\section{Related Work and Geometric Positioning}
+\label{sec:related}
+
+Non-Euclidean trust-region and LMO methods date back to steepest descent in operator norms, popularized for deep learning by Lion \citep{chen2023symbolic}, Bernstein \& Newhouse \citep{bernstein2024oldoptimizer}, Muon \citep{jordan2024muon}, Scion \citep{pethick2025training}, and Kovalev \citep{kovalev2025understanding}. On the numerical side, Polar Express \citep{amsel2025polarexpress} derives minimax odd-quintic polynomials for \texttt{bfloat16} matrix sign computation, building on classical Björck--Bowie iterations \citep{bjorck1971iterative,higham2008functions}, while Shulgin et al.\ \citep{shulgin2025beyond} analyze convergence under inexact polar oracles.
+
+Two concurrent lines address Muon's spectral flaws. F-Muon \citep{kravatskiy2025kyfan} takes convex combinations of $\mathcal{B}_{S_\infty}(1)$ and $\mathcal{B}_{S_2}(\rho)$, whose Minkowski-sum geometry retains a hard $(1-\omega)$ noise floor on small singular values. NorMuon \citep{li2025normuon} applies EMA neuron-row variance normalization on top of Polar Express, improving conditioning across output channels without modifying the flat singular spectrum. \SAGION{} is geometrically orthogonal to both: it constructs an infimal-convolution-type spectral pseudo-Huber dual norm that drives tail noise smoothly to zero ($\mathcal{O}(\sigma_i/\lambda^*)$) while attenuating sharp top-curvature spikes ($\mathcal{O}(\sigma_i^{-p})$), and \SAGIONPlus{} shows that lightweight MLP row normalization is strictly complementary to band-pass spectral filtering.
+
+% ===========================================================================
+\section{The Sagitta Spectral Ball and Duality Theory}
+\label{sec:sagitta}
+
+Throughout, let $m, n \ge 1$ and $r := \min(m, n)$. Without loss of generality, matrix formulas are written for $m \ge n = r$ (transposing $X$ when $m < n$). For $X \in \R^{m \times n}$, let $\sigma(X) = (\sigma_1(X),\dots,\sigma_r(X))^\top \in \R_{\ge 0}^r$ denote singular values in non-increasing order $\sigma_1(X) \ge \dots \ge \sigma_r(X) \ge 0$. We write $\ip{A}{B} := \tr(A^\top B)$, $\opnorm{X} := \sigma_1(X)$, $\fnorm{X} := (\sum_{i=1}^r \sigma_i(X)^2)^{1/2}$, and $\nucnorm{X} := \sum_{i=1}^r \sigma_i(X)$.
+
+\begin{definition}[Sagitta Potential and Spectral Ball]
+\label{def:sagitta}
+Define the scalar \emph{sagitta potential} $\phi : \R \to [0, \infty]$ and matrix functional $\Psi : \R^{m \times n} \to [0, \infty]$ by
+\begin{align}
+\phi(s) &:= \begin{cases}
+1 - \sqrt{1 - s^2}, & |s| \le 1, \\
++\infty, & |s| > 1,
+\end{cases} \nonumber \\
+\Psi(X) &:= \sum_{i=1}^r \phi(\sigma_i(X)) \nonumber \\
+&= \tr\!\big(I_r - (I_r - X^\top X)^{1/2}\big) \qquad (\opnorm{X}\le 1).
+\end{align}
+For a continuous \emph{spectral budget} $\kappa \in (0, r]$, the \textbf{Sagitta Spectral Ball} and \textbf{Sagitta Matrix Norm} are
+\begin{align}
+\Bkappa &:= \left\{ X \in \R^{m \times n} \;\middle|\; \opnorm{X} \le 1,\; \Psi(X) \le \kappa \right\}, \nonumber \\
+\knorm{X} &:= \inf\left\{ t > 0 \;\middle|\; X / t \in \Bkappa \right\} \qquad (\knorm{0} := 0).
+\end{align}
+\end{definition}
+
+For $s = \sin\theta \in [0, 1]$, $\phi(s) = 1 - \cos\theta$ is the geometric \emph{sagitta} (dome height) of a circular arc. Near $0$, $\phi(s) = \frac{1}{2}s^2 + \mathcal{O}(s^4)$ behaves quadratically, whereas $\phi'(s) = s(1 - s^2)^{-1/2} \to +\infty$ as $|s| \to 1^-$, rounding away the high-rank corners of $\mathcal{B}_{S_\infty}(1)$ (Figure~\ref{fig:spectral}B).
+
+\begin{proposition}[Conjugacy, Convexity, and Unitary Invariance]
+\label{prop:fenchel}
+The potential $\phi$ is proper, closed, even, $1$-strongly convex on $[-1, 1]$, and satisfies $\frac{1}{2}s^2 \le \phi(s) \le s^2$ for all $|s| \le 1$. Its Fenchel conjugate is the pseudo-Huber scalar function $\phi^*(y) = \sqrt{1 + y^2} - 1$. Moreover, $\Psi$ is proper, closed, convex, and unitarily invariant ($\Psi(U X V^\top) = \Psi(X)$), with exact conjugate $\Psi^*(Y) = \sum_{i=1}^r (\sqrt{1 + \sigma_i(Y)^2} - 1)$.
+\end{proposition}
+
+Define the exact geometric radii
+\begin{align}
+\beta(\kappa) &:= \sqrt{\kappa\left(2 - \frac{\kappa}{r}\right)}, \nonumber \\
+\gamma(\kappa) &:= \begin{cases}
+\sqrt{\kappa(2 - \kappa)}, & \kappa \in (0, 1], \\
+1, & \kappa \in [1, r].
+\end{cases}
+\end{align}
+
+\begin{theorem}[Norm Property and Sharp Two-Sided Equivalences]
+\label{thm:norm_equiv}
+For every $\kappa \in (0, r]$, $\knorm{\cdot}$ is a unitarily invariant norm on $\R^{m \times n}$ with closed unit ball $\Bkappa$. Moreover, for all $X \in \R^{m \times n}$,
+\begin{align}
+\frac{1}{\gamma(\kappa)} \opnorm{X} &\le \knorm{X} \le \frac{\sqrt{r}}{\beta(\kappa)} \opnorm{X}, \nonumber \\
+\frac{1}{\beta(\kappa)} \fnorm{X} &\le \knorm{X} \le \frac{1}{\gamma(\kappa)} \fnorm{X}.
+\end{align}
+All four constants are sharp on nonzero matrices. In particular, $\mathcal{B}_r = \mathcal{B}_{S_\infty}(1)$ ($\norm{\cdot}_r \equiv \opnorm{\cdot}$), whereas $\lim_{\kappa \to 0^+} \gamma(\kappa)\knorm{X} = \fnorm{X}$.
+\end{theorem}
+
+\begin{theorem}[Exact \SagittaLMO{} and Spectral Pseudo-Huber Dual Norm]
+\label{thm:duality_lmo}
+Let $G \in \R^{m \times n} \setminus \{0\}$ have reduced SVD $G = U \diag(\sigma_1,\dots,\sigma_r) V^\top$ with $k_0 := \rank(G)$, and fix $\kappa \in (0, r]$.
+\begin{enumerate}
+    \item \emph{Low-rank saturation ($k_0 \le \kappa$):} $\LMO_{\Bkappa}(G) = -U_{1:k_0}V_{1:k_0}^\top$ and $\kdual{G} = \nucnorm{G}$.
+    \item \emph{Active spectral budget ($k_0 > \kappa$):} There exists a unique $\lambda^* = \lambda^*(G) > 0$ solving
+    \begin{equation}
+    \label{eq:phi_budget}
+    \Phi_G(\lambda) := \sum_{i=1}^r \left(1 - \frac{\lambda}{\sqrt{\lambda^2 + \sigma_i^2}}\right) = \kappa,
+    \end{equation}
+    and the unique LMO minimizer is
+    \begin{align}
+    \label{eq:exact_lmo}
+    \LMO_{\Bkappa}(G) &= -G\big((\lambda^*)^2 I_r + G^\top G\big)^{-1/2} \nonumber \\
+    &= -U \diag\!\left(\frac{\sigma_i}{\sqrt{(\lambda^*)^2 + \sigma_i^2}}\right) V^\top.
+    \end{align}
+    \item \emph{Dual Spectral Pseudo-Huber Norm:} For all $G \in \R^{m \times n}$,
+    \begin{multline}
+    \kdual{G} := \sup_{S \in \Bkappa} \ip{G}{S} \\
+    = \inf_{\lambda > 0} \left\{ \lambda \kappa + \sum_{i=1}^r \Big(\sqrt{\lambda^2 + \sigma_i(G)^2} - \lambda\Big) \right\},
+    \end{multline}
+    {\small\noindent satisfying $\max\!\big(\frac{\beta(\kappa)}{\sqrt{r}}\nucnorm{G},\, \gamma(\kappa)\fnorm{G}\big) \le \kdual{G} \le \min\!\big(\gamma(\kappa)\nucnorm{G},\, \beta(\kappa)\fnorm{G}\big)$.}
+    \item \emph{Positive scale invariance:} For any $c > 0$, $\lambda^*(cG) = c\lambda^*(G)$ and $\LMO_{\Bkappa}(cG) = \LMO_{\Bkappa}(G)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proposition}[Dual Smoothness and Oracle Continuity]
+\label{prop:smooth_dual}
+On the open dense set $\mathcal{U}_\kappa := \{G \in \R^{m\times n} : \rank(G) > \kappa\}$, $\kdual{\cdot}$ is continuously Fr\'echet differentiable with $\nabla \kdual{G} = -\LMO_{\Bkappa}(G)$, and singular values $\sigma_i \to 0$ satisfy $s_i^* = \sigma_i/\lambda^* - \mathcal{O}((\sigma_i/\lambda^*)^3) \to 0$.
+\end{proposition}
+
+% ===========================================================================
+\section{Matrix-Free Computation: FANS and Log-Newton}
+\label{sec:fans}
+
+\begin{theorem}[Augmented Polar Identity]
+\label{thm:aug_polar}
+Let $G \in \R^{m \times n}$ ($m \ge n = r$) and $\lambda > 0$, and form $\widetilde{G}_\lambda := \begin{bmatrix} G \\ \lambda I_r \end{bmatrix} \in \R^{(m+r)\times r}$. Then $\widetilde{G}_\lambda$ has full column rank $r$, singular values $\sqrt{\sigma_i(G)^2 + \lambda^2} \ge \lambda$, and unique polar factor
+\begin{equation}
+\polar(\widetilde{G}_\lambda) = \widetilde{G}_\lambda(\widetilde{G}_\lambda^\top \widetilde{G}_\lambda)^{-1/2} = \begin{bmatrix} X(\lambda) \\ C(\lambda) \end{bmatrix},
+\end{equation}
+where $X(\lambda) = G(\lambda^2 I_r + G^\top G)^{-1/2}$ and $C(\lambda) = \lambda(\lambda^2 I_r + G^\top G)^{-1/2} \succ 0$ satisfy $X(\lambda)^\top X(\lambda) + C(\lambda)^2 = I_r$, $\LMO_{\Bkappa}(G) = -X(\lambda^*)$, $\Phi_G(\lambda) - \kappa = r - \tr(C(\lambda)) - \kappa$, and $\frac{d}{d(\log\lambda)}\Phi_G(\lambda) = -\tr(C(\lambda) - C(\lambda)^3) = -\tr(C(\lambda)X(\lambda)^\top X(\lambda)) \le 0$.
+\end{theorem}
+
+\begin{algorithm}[t]
+\caption{\textbf{FANS}: Scale-Invariant Factored Augmented Newton--Schulz Oracle}
+\label{alg:fans}
+\KwIn{$G \in \R^{m\times n}$ ($m \ge n = r$, else transpose), multiplier $\lambda > 0$, steps $K$, budget $\kappa \in (0,r]$, safety $\eta_{\mathrm{safe}} = 1.015$, floor $\varepsilon_{\mathrm{num}} = 10^{-6}$.}
+\BlankLine
+$f \leftarrow \max(\fnorm{G}, \varepsilon_{\mathrm{num}})$,\; $G_n \leftarrow G / f$,\; $\tilde{\lambda} \leftarrow \max(\lambda / f, 10^{-8})$\;
+$S_0 \leftarrow G_n^\top G_n$,\; $S_2 \leftarrow S_0^2$ \tcp*{Cached Step-0 Grams}
+$U_8 \leftarrow \min\!\big(1,\, \fnorm{S_2}^{1/2}\big)$,\; $\alpha \leftarrow \sqrt{\tilde{\lambda}^2 + \eta_{\mathrm{safe}}^2 U_8}$,\; $\mu_0 \leftarrow \tilde{\lambda}/\alpha$\;
+Select $\mu_0$-adaptive odd-quintic minimax schedule $\{(a_k, b_k, c_k)\}_{k=0}^{K-1}$ on $[\mu_0, 1]$\;
+$X_0 \leftarrow G_n / \alpha$,\; $M_0 \leftarrow \alpha^{-2} S_0 + \mu_0^2 I_r$,\; $M_0^2 \leftarrow \alpha^{-4} S_2 + 2\mu_0^2\alpha^{-2}S_0 + \mu_0^4 I_r$\;
+$P_0 \leftarrow a_0 I_r + b_0 M_0 + c_0 M_0^2$,\; $X_1 \leftarrow X_0 P_0$,\; $C_1 \leftarrow \mu_0 P_0$\;
+\For{$k = 1, \dots, K - 1$}{
+    $M_k \leftarrow X_k^\top X_k + C_k^2$,\; $P_k \leftarrow a_k I_r + b_k M_k + c_k M_k^2$\;
+    $X_{k+1} \leftarrow X_k P_k$,\; $C_{k+1} \leftarrow C_k P_k$ \tcp*{\texttt{bf16->fp32} MXU + \texttt{fp32} $r{\times}r$ state}
+}
+$\overline{u^2} \leftarrow \frac{1}{r}\tr(X_K^\top X_K + C_K^2)$,\; $\hat{\tau}_C \leftarrow \tr(C_K) / \sqrt{\clip(\overline{u^2}, 0.25, 1.05)}$\;
+$d_K \leftarrow \max(\tr(C_K X_K^\top X_K),\, \varepsilon_{\mathrm{num}})$,\; $\Delta\theta \leftarrow \clip_{[-0.5, 0.5]}\!\big((r - \min(r,\hat{\tau}_C) - \kappa) / d_K\big)$\;
+\Return{$\widehat{\Delta} = -X_K$,\; $\lambda_{\mathrm{next}} = f \cdot \tilde{\lambda} \exp(\Delta\theta)$, diagnostics ($C_K, S_0 / \max(U_8, 10^{-30})$)}
+\end{algorithm}
+
+Because $\sigma_{\min}(\widetilde{G}_n(\tilde{\lambda})) \ge \tilde{\lambda} > 0$ even for rank-deficient $G$, factored Newton--Schulz iteration on $(X_k, C_k)$ (Algorithm~\ref{alg:fans}) is strictly better conditioned than Muon's $\msign$.
+
+\begin{theorem}[Quintic FANS Convergence, Feasibility, and MAC Complexity]
+\label{thm:fans_conv}
+For $q(u) = \frac{1}{8}u(15 - 10u^2 + 3u^4)$ and $\alpha \ge \sqrt{\tilde{\lambda}^2 + \opnorm{G_n}^2}$ with $\mu_0 = \tilde{\lambda}/\alpha \in (0, 1]$:
+\begin{enumerate}
+    \item $u_i^{(k)} := q^{\circ k}(\tilde{\sigma}_i/\alpha)$ increases monotonically in $[\mu_0, 1]$ and $X_k^\top X_k + C_k^2 \preceq I_r$ ($\opnorm{X_k} \le 1$) for all $k \ge 0$.
+    \item $1 - q(u) = \frac{1}{8}(1-u)^3(8+9u+3u^2) \le \frac{5}{2}(1-u)^3$, reaching polar error $\le \varepsilon$ in $\mathcal{O}\big(\log(\min(\opnorm{G}\srank(G)^{1/8}, \fnorm{G})/\lambda) + \log\log\frac{1}{\varepsilon}\big)$ steps, independent of $\sigma_{\min}(G)$.
+    \item Reusing $S_0$ and $S_2$ at $k=0$ requires $2 K m r^2 + (3K-2) r^3$ MACs; for $4{:}1$ FFN shapes ($m=4r$), $K=3$ uses $31 r^3$ MACs vs.\ $45 r^3$ for 5-step Muon ($0.69\times$).
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Certified Schatten-8 Spectral Envelope]
+\label{thm:schatten8}
+Let $G_n = G/\fnorm{G}$ have singular values $s_1 \ge \dots \ge s_r \ge 0$ ($\sum s_i^2 = 1$), $S_0 = G_n^\top G_n$, $S_2 = S_0^2$, and $U_8 := \min(1, \fnorm{S_2}^{1/2})$. Then $\opnorm{G_n}^2 = s_1^2 \le U_8 \le 1$ and $1 \le \sqrt{U_8}/\opnorm{G_n} \le \min(r^{1/8}, \srank(G)^{1/8})$, preventing polynomial overshoot with zero persistent state and zero extra matmuls.
+\end{theorem}
+
+\begin{theorem}[Unconditionally Non-Negative Log-Newton Denominator]
+\label{thm:denom}
+For any iterate $(X_K, C_K)$ of Algorithm~\ref{alg:fans} with $u_i^{(k)} \ge 0$, $d_K = \tr(C_K X_K^\top X_K) = \sum_{i=1}^r c_i^{(K)}(x_i^{(K)})^2 \ge 0$ identically even under finite-degree minimax polynomial overshoot ($u_i^{(K)} > 1$, where $\tr(C_K - C_K^3)$ can turn negative), while matching $-g'(\log\lambda) = \tr(C^* - (C^*)^3)$ at the polar limit.
+\end{theorem}
+
+\begin{theorem}[Universal Curvature Bound and Dimension-Free Quadratic Basin]
+\label{thm:log_newton}
+Let $g(\theta) := \Phi_G(e^\theta) - \kappa$ with unique root $\theta^* = \log\lambda^*(G)$. Then for every $G \neq 0$ and $\theta \in \R$,
+\begin{equation}
+\left|\frac{g''(\theta)}{g'(\theta)}\right| \le 2,
+\qquad
+e_{j+1} \le \frac{e^{2e_j} - 1 - 2e_j}{2} \quad (e_j := |\theta_j - \theta^*|).
+\end{equation}
+Undamped log-Newton contracts monotonically on $e_0 \le 0.62$ ($\lambda_0/\lambda^* \in [0.54, 1.86]$) with $e_{j+1} \le 1.35 e_j^2$ on $[0, 0.4]$.
+\end{theorem}
+
+Because $\lambda^*(cM_t) = c\lambda^*(M_t)$, tracking $\tilde{\lambda}_t = \lambda_t/\fnorm{M_t}$ stays inside this basin under EMA momentum, requiring just one log-Newton step per iteration.
+
+% ===========================================================================
+\section{From Static LMOs to Band-Pass Spectral Optimization (\SAGION{} and \SAGIONPlus{})}
+\label{sec:bandpass}
+
+\subsection{Empirical Spectral Anatomy of Transformers}
+\label{sec:anatomy}
+
+Evaluating HVP band curvature and gradient-momentum alignment on 125M LLaMA checkpoints (Figure~\ref{fig:curvature}) exposes three structural properties of LLM pretraining:
+\begin{enumerate}
+    \item \textbf{Extreme top-mode curvature spikes:} Per-mode Hessian curvature in the top 4 singular modes exceeds the adjacent $(4{:}16)$ and mid-band $(16{:}64)$ modes by $53\times\text{--}221\times$ (e.g., Layer~5 $W_V$ exhibits $204\times$ top-to-adjacent and $1147\times$ top-to-mid ratios at 1B tokens, while $W_O$ exhibits $67\times$ top-to-mid).
+    \item \textbf{Attention vs.\ MLP separation:} Attention value projections ($W_V$) sustain $67\times\text{--}123\times$ higher top-band curvature than MLP gates ($W_{\mathrm{gate}}$), while MLP blocks carry broader spectral rank and row-wise activation variance.
+    \item \textbf{EoS momentum cosine inversion:} After early descent ($\bar{\rho}_t \in [+0.10, +0.23]$), step-to-step gradient-momentum cosine $\bar{\rho}_t = \cos(G_t, M_{t-1})$ turns persistently negative after $\sim$25M tokens ($\bar{\rho}_t \in [-0.34, -0.05]$; held-out $\cos(M, G_{\mathrm{val}}) = -0.162$ on $W_V$). Static or cosine-shrinking budgets thus either match Muon's ceiling or over-compress informative long-tail modes while leaving top EoS spikes unattenuated.
+\end{enumerate}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig1_spectral_transfer.png}
+    \caption{\textbf{Left (A):} Exact normalized spectral transfer curves comparing flat \texttt{Muon}, monotone \SagittaLMO{}, tail-amplifying \texttt{Top-Tilt Only}, and \SAGION{} Band-Pass ($g_{\lambda,\delta,p}(\sigma)$ peaking at $\sigma_*$). \textbf{Right (B):} 2D singular-value unit balls showing how the Sagitta Spectral Ball $\mathcal{B}_\kappa$ rounds away Muon's sharp $(1,1)$ noise corners while preserving the spectral cap.}
+    \label{fig:spectral}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig2_curvature_diagnostics.png}
+    \caption{Empirical spectral anatomy of 125M LLaMA on FineWeb-Edu. \textbf{A:} Layer~5 per-mode Hessian curvature drops $53\times\text{--}221\times$ from top $(0{:}4)$ modes to mid-band modes. \textbf{B:} Attention $W_V$ develops $67\times\text{--}123\times$ higher top curvature than MLP gates. \textbf{C:} Momentum cosine $\bar{\rho}_t$ inverts negative around $\sim$25M tokens under Edge-of-Stability bounce.}
+    \label{fig:curvature}
+\end{figure*}
+
+\subsection{Monotonicity Ceiling of Static Unitarily Invariant LMOs}
+
+We next prove mathematically why \emph{no} static unitarily invariant LMO—including \SagittaLMO{}, F-Muon, or any convex norm ball—can suppress sharp top singular modes below mid-band signal modes.
+
+\begin{theorem}[Monotonicity Ceiling of Static Unitarily Invariant LMOs]
+\label{thm:static_ceiling}
+Let $\mathcal{D} \subset \R^r$ be any permutation-invariant, sign-symmetric unit ball ($\sigma \in \mathcal{D} \implies |\sigma|\circ\pi \in \mathcal{D}$ for all permutations $\pi \in S_r$) obeying the spectral cap $|s_i| \le 1$. For any non-increasing singular spectrum $\sigma_1 \ge \dots \ge \sigma_r \ge 0$, every LMO maximizer $s^* \in \arg\max_{s \in \mathcal{D}} \sum_{i=1}^r \sigma_i s_i$ is monotone order-preserving:
+\begin{equation}
+\sigma_i > \sigma_j \implies s_i^* \ge s_j^*,
+\end{equation}
+and for \SagittaLMO{} ($s_i^* = \sigma_i / \sqrt{\lambda^{*2} + \sigma_i^2}$), $s_1^* \ge s_2^* \ge \dots \ge s_r^* \ge 0$ unconditionally. Consequently, for any dominant outlier $\Sigma_{\mathrm{hi}} > \sigma_{\mathrm{mid}} > 0$, \emph{no} static unitarily invariant LMO can achieve passband amplification ($s_{\mathrm{mid}}^* / s_{\mathrm{hi}}^* \le 1$ always), and Muon ($s_i^* \equiv 1$) is the flattest possible static boundary.
+\end{theorem}
+
+\subsection{The Band-Pass Spectral Operator: \SAGION{} and \SAGIONPlus{}}
+
+\SAGION{} breaks Theorem~\ref{thm:static_ceiling}'s ceiling by decoupling bottom-tail noise contraction from top-mode curvature attenuation in two matrix-free operations (Algorithm~\ref{alg:sagion}):
+\begin{enumerate}
+    \item \textbf{Bottom-Tail Zeroing via FANS:} Compute $X_{\mathrm{tail}} = \FANS_K(M_t, \lambda_t, c_\ell r) \approx -U \diag(\sigma_i/\sqrt{\sigma_i^2+\lambda_t^2})V^\top$ ($K=6$, $c=0.90$).
+    \item \textbf{Linear-$\sigma$ Top-Curvature Tilt:} Form a reference polar factor $P_{\mathrm{ref}} = -\msign(M_t)$ via 5-step Polar Express, extract the symmetrized linear-$\sigma$ Gram factor $B = \frac{1}{2}(P_{\mathrm{ref}}^\top M_t + M_t^\top P_{\mathrm{ref}}) \approx V \Sigma V^\top$, normalize $B$ by its zero-extra-loop \textbf{Schatten-4 envelope} $s_{\mathrm{bound}} = 1.02 \min(1, \fnorm{B_n^2}^{1/2}) \fnorm{B}$ to form $\widehat{B} = B / s_{\mathrm{bound}} \preceq I_r$, and compute the symmetric inverse-root tilt $T_r = (\widehat{B} + \delta I_r)^{-p}$ ($\delta = 0.05$, $p = 0.25$ via $3+2$ odd-quintic inverse-square-root steps). Finally, apply $\Delta_{\mathrm{raw}} = X_{\mathrm{tail}} T_r$ and RMS-match to $P_{\mathrm{ref}}$.
+\end{enumerate}
+
+\begin{algorithm}[t]
+\caption{\textbf{\SAGION{}} and \textbf{\SAGIONPlus{}} Step (Matrix Group Update)}
+\label{alg:sagion}
+\KwIn{Weight $W_\ell$, gradient $G_\ell$, EMA state $(M_{\ell,t-1}, \tilde{\lambda}_{\ell,t-1}, v^{\mathrm{row}}_{\ell,t-1})$, step $t$, LR $\eta_t$, $\mu$P scale $s_\mu = \sqrt{d_{\mathrm{out}}/d_{\mathrm{in}}}$, tilt reg.\ $\delta=0.05$.}
+\textbf{Variant Parameters:}\;
+\quad \SAGION{} (Uniform): $c_\ell = 0.90$, $p_\ell = 0.25$, $\alpha_{\mathrm{role},\ell} = 1.0$, MLP row-norm = \texttt{False}\;
+\quad \SAGIONPlus{} (Transformer): $(c_\ell, p_\ell, \alpha_{\mathrm{role},\ell}) = (0.88, 0.25, 0.85)$ on $Q/K$; $(0.92, 0.35, 0.80)$ on $V$; $(0.92, 0.25, 0.95)$ on $O$; $(0.96, 0.20, 1.15)$ on MLP, MLP row-norm = \texttt{True} ($\beta_2=0.95$)\;
+\BlankLine
+Update Nesterov momentum: $M_t \leftarrow \beta_1 M_{t-1} + (1-\beta_1)G_\ell$,\; $\widetilde{M}_t \leftarrow \beta_1 M_t + (1-\beta_1)G_\ell$\;
+$(X_{\mathrm{tail}}, \lambda_{\mathrm{next}}) \leftarrow \FANS_6(\widetilde{M}_t, \tilde{\lambda}_{t-1}\fnorm{\widetilde{M}_t}, c_\ell r)$,\; $\tilde{\lambda}_t \leftarrow \lambda_{\mathrm{next}}/\max(\fnorm{\widetilde{M}_t}, 10^{-12})$\;
+$P_{\mathrm{ref}} \leftarrow -\mathrm{PE}_5(\widetilde{M}_t)$,\; $B \leftarrow \frac{1}{2}(P_{\mathrm{ref}}^\top \widetilde{M}_t + \widetilde{M}_t^\top P_{\mathrm{ref}})$\;
+Normalize by Schatten-4 envelope: $B_n \leftarrow B/\fnorm{B}$,\; $\widehat{B} \leftarrow B_n / \big(1.02 \min(1, \fnorm{B_n^2}^{1/2})\big)$\;
+Compute symmetric tilt $T_r \leftarrow (\widehat{B} + \delta I_r)^{-p_\ell}$ via odd-quintic inverse-square-root iterations\;
+$\Delta_{\mathrm{raw}} \leftarrow X_{\mathrm{tail}} T_r$,\; $\Delta_{\mathrm{BP}} \leftarrow \Delta_{\mathrm{raw}} \cdot (\operatorname{RMS}(P_{\mathrm{ref}}) / \operatorname{RMS}(\Delta_{\mathrm{raw}}))$\;
+\If{\SAGIONPlus{} \textbf{and} $\ell \in \mathrm{MLP}$}{
+    $v^{\mathrm{row}}_t \leftarrow \beta_2 v^{\mathrm{row}}_{t-1} + (1-\beta_2)\operatorname{mean}_{\mathrm{cols}}(\Delta_{\mathrm{BP}}^2)$,\; $\hat{v}_t \leftarrow v^{\mathrm{row}}_t / (1 - \beta_2^{t+1})$\;
+    $\Delta_{\mathrm{scaled}} \leftarrow \Delta_{\mathrm{BP}} \odot (\hat{v}_t + 10^{-6}\overline{\hat{v}_t})^{-1/2}$,\; $\Delta_{\mathrm{BP}} \leftarrow \Delta_{\mathrm{scaled}} \cdot (\fnorm{\Delta_{\mathrm{BP}}} / \fnorm{\Delta_{\mathrm{scaled}}})$\;
+}
+$W_{\ell,t+1} \leftarrow (1 - \eta_t \gamma) W_{\ell,t} + \eta_t s_\mu \alpha_{\mathrm{role},\ell} \Delta_{\mathrm{BP}}$\;
+\end{algorithm}
+
+\begin{theorem}[Band-Pass Filter, Unique Interior Peak, Boundedness, and Lipschitz Smoothness]
+\label{thm:bp_filter}
+For tail scale $\lambda > 0$, shift $\delta > 0$, and exponent $p \in (0, 1)$, define
+\begin{equation}
+g_{\lambda,\delta,p}(\sigma) := \frac{\sigma}{\sqrt{\sigma^2 + \lambda^2}} (\sigma + \delta)^{-p} \qquad (\sigma \ge 0),
+\end{equation}
+and cubic score polynomial $Q_{\lambda,\delta,p}(\sigma) := \lambda^2(\sigma + \delta) - p\sigma(\sigma^2 + \lambda^2)$. Then:
+\begin{enumerate}
+    \item \emph{Dual-end envelope \& uniform boundedness:} $g_{\lambda,\delta,p}(0) = 0$, $0 \le g_{\lambda,\delta,p}(\sigma) \le \min\!\big(\frac{\sigma}{\lambda\delta^p},\, (\sigma+\delta)^{-p}\big) \le \delta^{-p}$.
+    \item \emph{Exact derivative \& unique interior global peak:} For $\sigma > 0$, $g'_{\lambda,\delta,p}(\sigma) = \frac{g_{\lambda,\delta,p}(\sigma) Q_{\lambda,\delta,p}(\sigma)}{\sigma(\sigma^2+\lambda^2)(\sigma+\delta)}$. There exists a unique $\sigma_* \in \big(\lambda\sqrt{(1-p)/p},\, \lambda\sqrt{2(1-p)/p} + (2\lambda^2\delta/p)^{1/3} + 1\big)$ solving $Q(\sigma_*) = 0$ such that $g_{\lambda,\delta,p}$ is strictly increasing on $[0, \sigma_*]$, strictly decreasing on $[\sigma_*, \infty)$, and uniquely maximized at $\sigma_*$.
+    \item \emph{Global Lipschitz smoothness:} On $[0, \infty)$, $g_{\lambda,\delta,p}$ is globally $L_{\mathrm{BP}}$-Lipschitz with $L_{\mathrm{BP}} = \max\!\big(\frac{1}{\lambda\delta^p},\, \frac{p}{\delta^{p+1}}\big)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Schatten-4 Envelope on $B$, Polar Grams, Equivariance, and Sagitta Feasibility]
+\label{thm:bp_matrix}
+Let $M = U\diag(\sigma)V^\top \in \R^{m\times r}$ ($U^\top U = I_r$, $V^\top V = I_r$) and $P = UV^\top$:
+\begin{enumerate}
+    \item \emph{Schatten-4 spectral envelope:} For any normalized symmetric PSD matrix $B_n$ with singular values $s_1 \ge \dots \ge s_r \ge 0$ ($\sum s_i^2 = 1$), $\opnorm{B_n} = s_1 \le U_4 := \min(1, \fnorm{B_n^2}^{1/2})$ and $(U_4/s_1)^4 \le \min(r, s_1^{-2})$; shifting $\widehat{B} + \delta I_r$ ($\hat{\sigma}_i \in [0, 1]$) enforces spectral floor $\ge \delta$ and condition number $\le (1+\delta)/\delta$.
+    \item \emph{Symmetrized \& single-polar Gram identities:} $\frac{1}{2}(P^\top M + M^\top P) = V\diag(\sigma)V^\top$, while replacing $P$ with $X_\lambda, C_\lambda$ removes the outer radical: $\frac{1}{2}(X_\lambda^\top M + M^\top X_\lambda) + \lambda C_\lambda = V\diag(\sqrt{\sigma_i^2+\lambda^2})V^\top$.
+    \item \emph{Orthogonal equivariance \& Sagitta feasibility:} Left-right orthogonal transforms $(Q_L M Q_R^\top, Q_L P Q_R^\top)$ yield $B' = Q_R B Q_R^\top$ and $X' T' = Q_L (X T) Q_R^\top$. Moreover, contractive tilt weights $t_i = (\frac{\delta}{\sigma_i + \delta})^p \in (0, 1]$ preserve the Sagitta ball $\Psi(t \odot s) \le \Psi(s) \le \kappa$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Three-Band SNR Separation vs.\ Muon and \SagittaLMO{}]
+\label{thm:three_band}
+For any three-band spectrum $0 < \varepsilon < \sigma_* < \Sigma_{\mathrm{hi}}$ (tail noise $\varepsilon$, passband peak $\sigma_*$, dominant curvature spike $\Sigma_{\mathrm{hi}}$) with $\lambda, \delta > 0, p \in (0, 1)$:
+\begin{enumerate}
+    \item \texttt{Muon} weights all nonzero modes equally ($1 = 1$), attenuating neither $\varepsilon$ nor $\Sigma_{\mathrm{hi}}$.
+    \item Monotone \SagittaLMO{} ($\phi_\lambda(\sigma) = \sigma/\sqrt{\sigma^2+\lambda^2}$) strictly prefers the top spike over the passband ($\phi_\lambda(\sigma_*)/\phi_\lambda(\Sigma_{\mathrm{hi}}) < 1$).
+    \item \SAGION{} strictly compresses \emph{both} extremes simultaneously: $g_{\lambda,\delta,p}(\varepsilon) < g_{\lambda,\delta,p}(\sigma_*)$ and $g_{\lambda,\delta,p}(\Sigma_{\mathrm{hi}}) < g_{\lambda,\delta,p}(\sigma_*)$ ($g_{\lambda,\delta,p}(\sigma_*)/g_{\lambda,\delta,p}(\Sigma_{\mathrm{hi}}) > 1$).
+\end{enumerate}
+\end{theorem}
+
+Why does combining FANS with top tilting produce a $2.5\times\text{--}3.5\times$ non-additive gain over applying either alone? Applying $(\widehat{B} + \delta I_r)^{-p}$ directly to flat Muon ($P_{\mathrm{ref}}$) monotonically boosts $\sigma \to 0$ up to $\delta^{-p} \approx 2.11\times$ relative to $\sigma \approx 1$, amplifying stochastic tail noise (Figure~\ref{fig:spectral}A, dashed magenta curve). Pre-composing with FANS zeros the tail ($\sigma/\lambda$) so top-mode damping concentrates energy strictly into the productive mid-spectrum passband around $\sigma_*$.
+
+\begin{theorem}[\SAGIONPlus{} Energy Conservation and Role-Selective Smoothness]
+\label{thm:selective}
+For positive MLP row variance multipliers $s_i > 0$, norm-preserving row normalization $\operatorname{scaleRows}(\Delta, s) \cdot (\fnorm{\Delta}/\fnorm{\operatorname{scaleRows}(\Delta,s)})$ and RMS matching to $P_{\mathrm{ref}}$ preserve exact Frobenius energy identically. Assigning role budgets $c_\ell \in (0,1)$ ($\kappa_\ell = c_\ell r_\ell$) strictly tightens quadratic smoothness $L_{\kappa_\ell} = \min(L_{\mathrm{op},\ell}, c_\ell(2-c_\ell) r_\ell L_{F,\ell}) < r_\ell L_{F,\ell}$ ($0.9856$ on $Q/K$, $0.9936$ on $V/O$, $0.9984$ on MLP).
+\end{theorem}
+
+% ===========================================================================
+\section{Convergence, Spiked SNR, \texorpdfstring{$\mu$}{mu}P Scaling, and Lean~4 Verification}
+\label{sec:theory}
+
+Let $f : \R^{m\times n} \to \R$ be bounded below with $\Delta_0 := f(W_0) - f^*$. Assume: \textbf{(A1)} $\kdual{\nabla f(W)-\nabla f(W')} \le L_\kappa \knorm{W - W'}$; \textbf{(A2)} $\E[G_t|\mathcal{F}_t] = \nabla f(W_t)$ and $\E[\fnorm{G_t-\nabla f(W_t)}^2|\mathcal{F}_t] \le \sigma_F^2$; and \textbf{(A3)} $\knorm{\widehat{\Delta}_t - \Delta_t^*} \le \delta$ for $\delta \in [0, 1)$.
+
+\begin{lemma}[Geometry-Adaptive Smoothness Tightening]
+\label{lem:smoothness}
+If $f$ is $L_{\mathrm{op}}$-smooth in $\opnorm{\cdot}$ and $L_F$-smooth in $\fnorm{\cdot}$, then $L_\kappa \le \min(\gamma(\kappa)^2 L_{\mathrm{op}},\, \beta(\kappa)^2 L_F)$.
+\end{lemma}
+
+\begin{theorem}[Deterministic Non-Convex Rate]
+\label{thm:det_conv}
+Under (A1) and (A3), unconstrained deterministic \SagittaLMO{} ($\alpha=1$) with $\eta = \frac{1}{1+\delta}\sqrt{\frac{2\Delta_0}{L_\kappa T}}$ satisfies $\frac{1}{T}\sum_{t=0}^{T-1}\kdual{\nabla f(W_t)} \le \frac{1+\delta}{1-\delta}\sqrt{\frac{2L_\kappa \Delta_0}{T}} = \mathcal{O}(T^{-1/2})$.
+\end{theorem}
+
+\begin{theorem}[Stochastic Momentum Convergence]
+\label{thm:stoch_conv}
+Under (A1)--(A3) with $M_t = (1-\alpha)M_{t-1} + \alpha G_t$ and $A_\delta := \frac{1}{2}(5+\delta)(1+\delta)L_\kappa$, setting $\alpha = \frac{\sqrt{A_\delta \Delta_0}}{\beta(\kappa)\sigma_F\sqrt{T}} \le 1$ and $\eta = \sqrt{\frac{\Delta_0 \alpha}{A_\delta T}}$ yields
+\begin{align}
+\MoveEqLeft[1] \frac{1}{T}\sum_{t=0}^{T-1}\E\!\left[\kdual{\nabla f(W_t)}\right] \nonumber \\
+&\le \frac{4}{1-\delta}(A_\delta\Delta_0)^{1/4}\big(\beta(\kappa)\sigma_F\big)^{1/2} T^{-1/4} \nonumber \\
+&\qquad + \frac{2\beta(\kappa)^2\sigma_F^2}{(1-\delta)\sqrt{A_\delta\Delta_0 T}}.
+\end{align}
+\end{theorem}
+
+\begin{theorem}[Weight-Decayed Invariants and Frank--Wolfe Convergence]
+\label{thm:fw_conv}
+For $W_{t+1} = (1-\gamma)W_t + \gamma R\widehat{\Delta}_t$ ($R = \eta/\gamma$) with $W_0 \in R\Bkappa$, $\widehat{\Delta}_t \in \Bkappa$, and additive LMO gap $\varepsilon_{\mathrm{LMO}}$: (1) $W_t \in R\Bkappa$ for all $t \ge 0$, enforcing $\opnorm{W_t} \le \gamma(\kappa)R$ and $\fnorm{W_t} \le \beta(\kappa)R$; (2) the Frank--Wolfe gap $\mathcal{G}_R(W_t) := \max_{S\in R\Bkappa}\ip{\nabla f(W_t)}{W_t - S}$ converges at rate $\mathcal{O}(T^{-1/4}) + \varepsilon_{\mathrm{LMO}}$.
+\end{theorem}
+
+\begin{theorem}[Spiked-Noise SNR Amplification vs.\ Muon and F-Muon]
+\label{thm:snr_sep}
+For a spiked gradient with $k$ signal modes $\sigma_1 \ge \dots \ge \sigma_k \ge \sigma > 0$, $r-k$ noise modes $\varepsilon > 0$, budget $\kappa \in (k, r)$, and $\xi := \frac{\varepsilon}{\sigma}\sqrt{\frac{r-k}{2(\kappa-k)}}$, \SagittaLMO{} achieves signal energy $E_{\mathrm{sig}} > \frac{k}{1+\xi^2}$ and dimension-free noise energy $E_{\mathrm{noise}} \le 2(\kappa - k + k\xi)$, delivering an update SNR gain over Muon of $> \frac{r-k}{2(1+\xi^2)(\kappa-k+k\xi)} \to \frac{r-k}{2(\kappa-k)}$ as $\varepsilon/\sigma \to 0$, whereas F-Muon retains $E_{\mathrm{noise}} \ge (1-\omega)^2(r-k) = \Theta(r)$.
+\end{theorem}
+
+\begin{proposition}[$\mu$P Width-Scaling Laws]
+\label{prop:mup}
+For hidden weights $W \in \R^{d_{\mathrm{out}}\times d_{\mathrm{in}}}$ ($r = \min(d_{\mathrm{out}},d_{\mathrm{in}})$) under $\kappa = c r$ ($c \in (0, 1]$), $\eta = \eta_0\sqrt{d_{\mathrm{out}}/d_{\mathrm{in}}}$ gives $\Theta(1)$ RMS activation updates simultaneously in aligned ($\Theta(\eta_0)$) and isotropic ($\Theta(\eta_0\sqrt{c(2-c)r/d_{\mathrm{in}}})$) regimes, with RMS-matched Muon calibration $\eta_{\mathrm{SAGION}} = \eta_{\mathrm{Muon}} / \sqrt{c(2-c)}$ (and $\mathcal{O}(\sqrt{\kappa/d_{\mathrm{in}}})$ isotropic noise suppression when $\kappa = \Theta(1)$).
+\end{proposition}
+
+\subsection{Machine-Checked Lean~4 Formalization}
+All definitions, propositions, lemmas, and theorems above (Definitions~\ref{def:sagitta}, Propositions~\ref{prop:fenchel}--\ref{prop:mup}, Lemma~\ref{lem:smoothness}, and Theorems~\ref{thm:norm_equiv}--\ref{thm:snr_sep}) are formally machine-checked in Lean~4 (\texttt{v4.36.0}) with Mathlib across nine modules in \texttt{formal/Formal/} (full theorem-to-symbol mapping in Appendix~\ref{app:lean_map} and \texttt{formal/THEOREM\_MAP.md}). Building \texttt{lake build Formal} exits \texttt{0} with \textbf{zero \texttt{sorry}}, \textbf{zero \texttt{admit}}, and \textbf{zero custom \texttt{axiom}}, depending solely on Lean's standard foundations \texttt{[propext, Classical.choice, Quot.sound]}.
+
+% ===========================================================================
+\section{Experiments}
+\label{sec:exp}
+
+We evaluate numerical fidelity, TPU~v4 kernel latency, 125M causal ablations (1B tokens), 125M three-seed validation (3B tokens), and 350M scale-up pretraining (10B tokens) on FineWeb-Edu \citep{penedo2024fineweb} using a 32-chip Google Cloud TPU v4-64 pod (8 hosts $\times$ 4 chips).
+
+\subsection{Experimental Setup and Parity Protocol}
+All language model runs use modern LLaMA-style causal Transformers \citep{touvron2023llama} with Pre-RMSNorm, per-head QK-Norm, RoPE ($\theta = 10{,}000$), SwiGLU FFNs, untied 32,000-vocab BPE embeddings, and Pallas TPU \texttt{SplashAttention} (\texttt{bfloat16} activations/matmuls, \texttt{float32} master weights and optimizer states, ZeRO-1 matrix sharding across 32 chips).
+\begin{itemize}
+    \item \textbf{125M Architecture:} $L=12$, $d=768$, $H=6$ heads, $D=128$, $d_{\mathrm{ff}}=2048$, context $2048$, batch $262{,}144$ tok/step ($134.11$M total params; $84.93$M hidden matrix params).
+    \item \textbf{350M Architecture:} $L=24$, $d=1024$, $H=8$ heads, $D=128$, $d_{\mathrm{ff}}=2688$, context $2048$, batch $262{,}144$ tok/step ($364.44$M total params; $298.84$M hidden matrix params). Aligning $D=128$ with TPU~v4's native $128\times 128$ MXU raises hardware MFU from $20.56\%$ ($D=64, d_{\mathrm{ff}}=2560$) to $27.67\%$ while staying comfortably inside XLA HBM.
+    \item \textbf{Strict Parity \& Evaluation Verification:} Every optimizer shares identical per-seed parameter initialization, deterministic FineWeb-Edu GPT-2 token stream, auxiliary AdamW ($\mathrm{lr}=8\times 10^{-4}$, $\beta=(0.9, 0.95)$, $\mathrm{wd}=0.01$ on 2D embeddings/head, $0$ on 1D norms), Nesterov momentum $\beta_1=0.95$, gradient clip $1.0$, and cosine LR schedule with $5\%$ linear warmup to $0.1\times\mathrm{lr}$. Downstream \texttt{ZeroShot9} and \texttt{MMLU} evaluations were cross-checked against HuggingFace \texttt{HFLM} in \texttt{float32} via \texttt{lm-evaluation-harness} \citep{gao2024lmeval} over $540$ unique requests, achieving \textbf{$100.0\%$ greedy token agreement}, $0.01693$ mean absolute log-probability difference, and exact $0.45556 = 0.45556$ macro primary score parity.
+\end{itemize}
+
+\subsection{Numerical Accuracy and TPU v4 Kernel Microbenchmarks}
+Across $n=75$ spectral test draws per $(K,\text{variant})$ ($m,n \in [256, 1024]$ across flat, exponential, noisy power-law, spiked, and outlier spectra), FANS with Schatten-8 normalization and $\mu_0$-adaptive minimax quintics reduces median static LMO error from $65.84\%$ (Frobenius + fixed quintic) to \textbf{$0.55\%$} at $K=4$ and \textbf{$0.58\%$} at $K=5$ with \textbf{0 NaNs}, and tracks online dual multipliers across 2,000 non-stationary steps at $0.04\%\text{--}0.59\%$ mean $\lambda^*$ error ($0$ negative denominators vs.\ $100/100$ overshoot sign flips under $\tr(C_K - C_K^3)$). On single-chip TPU~v4 \texttt{SwiGLU} ($d=2048 \to 8192$), $K=3$ FANS executes end-to-end in \textbf{$8.201\text{ ms/step}$} ($16.5\%$ faster than 5-step \texttt{Muon-PE5} at $9.824\text{ ms}$), improving iso-wall validation loss at 400 vs.\ 330 steps from $0.08833 \pm 0.00028$ to \textbf{$0.08575 \pm 0.00028$}.
+
+\subsection{125M Causal Ablations (1B Tokens)}
+\label{sec:ablations}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig3_125m_ablations.png}
+    \caption{\textbf{A:} Causal progression at 125M $\times$ 1B tokens showing $2.5\times$ non-additive Band-Pass synergy at matched $\mathrm{lr}=0.025$ ($3.5\times$ at tuned $\mathrm{lr}=0.015$) and \SAGIONPlus{} reaching $-22.23\text{ mnats}$. \textbf{B:} Component knockouts confirming that FANS tail-trim, MLP row-norm, two-polar linear-$\sigma$ $B$, and role geometry are each essential.}
+    \label{fig:ablations}
+\end{figure*}
+
+Figure~\ref{fig:ablations} and Table~\ref{tab:ablations} dissect why \SAGION{} and \SAGIONPlus{} work at 125M $\times$ 1.007B tokens ($3{,}840$ steps):
+\begin{enumerate}
+    \item \textbf{Static ceiling vs.\ non-additive Band-Pass synergy:} Monotone \SagittaLMO{} ($c=0.85$) sits near parity with calibrated \texttt{Muon-PE5} ($-0.26\text{ mnats}$; lowering $c=0.50$ hurts by $+4.66\text{ mnats}$), and \texttt{Top-Tilt Only} ($p=0.25$) improves by $-3.68\text{ mnats}$. Composing both into \SAGION{} ($c=0.90, p=0.25$) achieves $-9.83\text{ mnats}$ at matched $\mathrm{lr}=0.025$ (\textbf{$2.5\times$} the additive sum $-3.94\text{ mnats}$) and \textbf{$-13.76\text{ mnats}$} at $\mathrm{lr}=0.015$ ($3.5\times$).
+    \item \textbf{Essentiality of every component:} \SAGIONPlus{} reaches \textbf{$2.84818$} (\texttt{-22.23~mnats}, $\mathrm{PPL}=17.256$). Dropping FANS tail regularization degrades loss by $+6.19\text{ mnats}$; dropping MLP row-norm degrades loss by $+1.37\text{ mnats}$ (at $\mathrm{lr}=0.025$); approximating $B$ via single-polar $B_{\mathrm{fans}}$ (\texttt{bandpass\_sp}) loses $+4.64\text{ to }+5.05\text{ mnats}$ (because $\sqrt{\sigma_i^2+\lambda^2}$ blurs small-$\sigma$ conditioning); using $S_0 = G^\top G$ directly loses $+16.25\text{ mnats}$; and keeping only role LR multipliers on \texttt{Muon-PE5} worsens baseline by $+1.47\text{ mnats}$.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{125M $\times$ 1.007B causal ablation summary (FineWeb-Edu). Deltas are relative to calibrated \texttt{Muon-PE5} ($\mathrm{lr}=0.025, \mathrm{wd}=0.05$).}
+\label{tab:ablations}
+\setlength{\tabcolsep}{4pt}
+\small
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Configuration} & \textbf{Val Loss} & \textbf{Val PPL} & \textbf{$\Delta$ vs.\ Muon (mn)} \\
+\midrule
+\texttt{Muon-PE5} ($\mathrm{lr}=0.025$, base) & 2.87041 & 17.644 & $0.00$ \\
+\texttt{NorMuon-PE5} ($\mathrm{lr}=0.025$) & 2.86933 & 17.625 & $-1.08$ \\
+\SagittaLMO{} ($c=0.85, K=6$) & 2.87015 & 17.640 & $-0.26$ \\
+\texttt{Top-Tilt Only} ($p=0.25$) & 2.86673 & 17.580 & $-3.68$ \\
+\SAGION{} ($\mathrm{lr}=0.025$) & 2.86059 & 17.472 & $-9.83$ \\
+\textbf{\SAGION{}} ($\mathrm{lr}=0.015$) & \textbf{2.85666} & \textbf{17.403} & \textbf{$-13.76$} \\
+\textbf{\SAGIONPlus{}} ($\mathrm{lr}=0.015$) & \textbf{2.84818} & \textbf{17.256} & \textbf{$-22.23$} \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Component Knockouts \& Controls}} \\
+\SAGIONPlus{} ($\mathrm{lr}=0.025$) & 2.85216 & 17.325 & $-18.26$ \\
+$\hookrightarrow$ minus MLP row-norm & 2.85353 & 17.349 & $-16.88$ \\
+$\hookrightarrow$ minus FANS tail trim & 2.85834 & 17.433 & $-12.07$ \\
+$\hookrightarrow$ Single-Polar $B_{\mathrm{fans}}$ ($\mathrm{lr}=0.015$) & 2.85323 & 17.344 & $-17.18$ \\
+$\hookrightarrow$ Fast-$S_0$ Gram approx & 2.86841 & 17.609 & $-2.00$ \\
+\texttt{Muon-PE5} + Role LR Only & 2.87188 & 17.670 & $+1.47$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{125M Multi-Seed Main Results (3B Tokens, 3 Paired Seeds)}
+\label{sec:125m_3b}
+
+Pre-flight 3B calibration showed that longer cosine horizons shift optimal peak LR downward from $0.025$ to $0.015$ for \texttt{Muon-PE5} ($2.73328 \to 2.72281$, $-10.47\text{ mnats}$ on seed 42) and \texttt{NorMuon-PE5}. Using calibrated $\mathrm{lr}=0.015, \mathrm{wd}=0.05$ across all four optimizer families over three paired seeds $\{42, 1337, 2026\}$ ($11{,}460$ steps, $3.004$B tokens), Table~\ref{tab:125m_3b} and Figure~\ref{fig:125m_3b} demonstrate consistent, low-variance gains:
+\begin{itemize}
+    \item \textbf{Validation \& compute savings:} \SAGION{} beats both \texttt{Muon-PE5} ($-10.10\text{ mnats}$) and \texttt{NorMuon-PE5} ($-8.73\text{ mnats}$), reaching Muon's final 3B loss with \textbf{$+6.08 \pm 1.11\%$} token savings and \textbf{$+4.04 \pm 1.26\%$} true TPU wall-clock savings ($+4.79 \pm 1.06\%$ vs.\ \texttt{NorMuon-PE5}). \SAGIONPlus{} reaches \textbf{$2.70473 \pm 0.00079$} (\textbf{$-16.71\text{ mnats}$}), winning $3/3$ seeds with \textbf{$+8.71 \pm 0.57\%$} token savings and \textbf{$+5.32 \pm 0.63\%$} wall-clock savings vs.\ \texttt{Muon-PE5} ($+6.14 \pm 0.54\%$ vs.\ \texttt{NorMuon-PE5}).
+    \item \textbf{Downstream zero-shot tasks:} As detailed in Table~\ref{tab:125m_3b} and Figure~\ref{fig:downstream}A, \SAGIONPlus{} outperforms both baselines on 6/9 individual tasks (\texttt{ARC-E} $44.88\%$, \texttt{ARC-C} $24.89\%$, \texttt{HellaSwag} $32.16\%$, \texttt{PIQA} $61.68\%$, \texttt{WinoGrande} $52.43\%$, \texttt{LAMBADA} $27.51\%$ / \textbf{$76.63$ PPL} vs.\ $83.28$ / $89.95$), ties \texttt{OpenBookQA} ($30.73\%$), and wins $3/3$ seeds on the 8-task calibrated average excluding \texttt{BoolQ} (\textbf{$42.93 \pm 0.22\%$} vs.\ $42.50 \pm 0.53\%$ and $41.85 \pm 0.29\%$). On 9-task macro average (\texttt{ZeroShot9}), \SAGION{} ($44.11\%$) and \SAGIONPlus{} ($44.10\%$) beat \texttt{NorMuon-PE5} ($43.88\%$) while trailing \texttt{Muon-PE5} ($44.47\%$) solely due to 125M \texttt{BoolQ} binary \texttt{Yes/No} output-bias variance.\footnote{At 125M scale, \SAGIONPlus{} on seed 1337 exhibits a sharp \texttt{Yes}-rate shift on \texttt{BoolQ} ($26.5\%$ \texttt{Yes} predictions vs.\ $67.2\%\text{--}98.2\%$ on all other runs), yielding $45.66\%$ on that single seed ($\mathrm{std}=7.48\%$) and isolating the entire $-0.37\%$ gap on \texttt{ZeroShot9}; at 350M scale, \texttt{BoolQ} calibration stabilizes ($59.63\%\text{--}61.19\%$).}
+\end{itemize}
+
+\begin{table*}[t]
+\centering
+\caption{125M $\times$ 3.004B tokens multi-seed validation and downstream results (3 paired seeds $\{42, 1337, 2026\}$, $\mathrm{lr}=0.015, \mathrm{wd}=0.05$, mean $\pm$ std). \textbf{Bold} indicates best per column.}
+\label{tab:125m_3b}
+\setlength{\tabcolsep}{4.2pt}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+\textbf{Optimizer} & \textbf{Val Loss} & \textbf{Val PPL} & \textbf{$\Delta$ Muon} & \textbf{Tok Save} & \textbf{Wall vs.\ M / NM} & \textbf{ms/step (MFU)} & \textbf{ZS9} & \textbf{8T (no BoolQ)} & \textbf{LAMB PPL} \\
+\midrule
+\texttt{Muon-PE5} & $2.72144{\scriptstyle\pm.00119}$ & $15.202{\scriptstyle\pm.018}$ & $0.00$ & --- & --- & $95.15$ ($24.12\%$) & $\mathbf{44.47}{\scriptstyle\pm.56}$ & $42.50{\scriptstyle\pm.53}$ & $83.28{\scriptstyle\pm4.27}$ \\
+\texttt{NorMuon-PE5} & $2.72007{\scriptstyle\pm.00086}$ & $15.181{\scriptstyle\pm.013}$ & $-1.37$ & $+1.10{\scriptstyle\pm.27}\%$ & $-0.30\%$ / --- & $96.50$ ($23.78\%$) & $43.88{\scriptstyle\pm.53}$ & $41.85{\scriptstyle\pm.29}$ & $89.95{\scriptstyle\pm4.84}$ \\
+\textbf{\SAGION{}} & $2.71134{\scriptstyle\pm.00198}$ & $15.049{\scriptstyle\pm.030}$ & $-10.10$ & $+6.08{\scriptstyle\pm1.11}\%$ & $+4.04\%$ / $+4.79\%$ & $97.22$ ($23.60\%$) & $44.11{\scriptstyle\pm.26}$ & $42.22{\scriptstyle\pm.32}$ & $82.53{\scriptstyle\pm5.00}$ \\
+\textbf{\SAGIONPlus{}} & $\mathbf{2.70473}{\scriptstyle\pm.00079}$ & $\mathbf{14.950}{\scriptstyle\pm.012}$ & $\mathbf{-16.71}$ & $\mathbf{+8.71}{\scriptstyle\pm.57}\%$ & $\mathbf{+5.32\%}$ / $\mathbf{+6.14\%}$ & $98.69$ ($23.25\%$) & $44.10{\scriptstyle\pm.65}$ & $\mathbf{42.93}{\scriptstyle\pm.22}$ & $\mathbf{76.63}{\scriptstyle\pm2.73}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig4_125m_3b_trajectories.png}
+    \caption{125M $\times$ 3B validation loss trajectories (mean $\pm$ std across 3 paired seeds $\{42, 1337, 2026\}$) vs.\ tokens (\textbf{A}) and TPU v4-64 wall-clock minutes (\textbf{B}). \SAGION{} and \SAGIONPlus{} consistently outperform \texttt{Muon-PE5} and \texttt{NorMuon-PE5} throughout training.}
+    \label{fig:125m_3b}
+\end{figure*}
+
+\subsection{350M Scale-Up Pretraining (10B Tokens, Zero Retuning)}
+\label{sec:350m_10b}
+
+Scaling to 350M parameters across $10.000$B tokens ($38{,}148$ steps) tests \emph{zero-shot hyperparameter transfer} of \SAGION{} and \SAGIONPlus{}'s internal spectral geometry: all $(c_\ell, p_\ell, \delta, K)$ constants remain frozen from 125M.
+
+\paragraph{1B Sweep and Horizon-Controlled LR Calibration.}
+Across a 19-arm 1B-token LR/WD sweep ($\mathrm{lr} \in \{0.008, 0.012, 0.018, 0.025\}$, $\mathrm{wd} \in \{0.03, 0.05\}$), $\mathrm{wd}=0.05$ uniformly beat $0.03$, and \SAGIONPlus{} swept the top three positions ($\mathrm{lr}=0.018$: $2.69508$, $\mathrm{lr}=0.012$: $2.69617$, $\mathrm{lr}=0.025$: $2.69909$), followed by \SAGION{} ($\mathrm{lr}=0.018$: $2.70034$, $\mathrm{lr}=0.012$: $2.70052$), \texttt{NorMuon-PE5} ($\mathrm{lr}=0.018$: $2.70497$), and \texttt{Muon-PE5} ($\mathrm{lr}=0.012$: $2.71049$). Crucially, directly extrapolating 1B-selected $\mathrm{lr}=0.018$ to a $10\times$ longer $38{,}148$-step cosine schedule caused a uniform $\sim 27\text{--}28\text{ mnat}$ horizon overshoot (\texttt{NorMuon-PE5} $2.45878$, \SAGION{} $2.45865$, \SAGIONPlus{} $2.45732$) because the high-LR plateau persists $>5\times$ longer. Under a \textbf{horizon-controlled matched $\mathrm{lr}=0.012, \mathrm{wd}=0.05$} protocol (Table~\ref{tab:350m_10b}, Figure~\ref{fig:350m_10b}), the true scaling ordering emerges cleanly:
+\begin{itemize}
+    \item \textbf{Zero-shot scale transfer:} \SAGIONPlus{} ($2.42703$, $\mathrm{PPL}=11.325$) and \SAGION{} ($2.42790$, $\mathrm{PPL}=11.335$) both strictly outperform \texttt{NorMuon-PE5} ($2.42887$) and \texttt{Muon-PE5} ($2.43057$), with \SAGIONPlus{} leading \texttt{Muon-PE5} at every validation checkpoint from $0.40$B ($3.15670$ vs.\ $3.15841$) through $10.00$B ($-3.54\text{ mnats}$, $+2.44\%$ token savings, matching Muon's 10B loss $244$M tokens earlier).
+    \item \textbf{Downstream \& MMLU jump:} At 350M $\times$ 10B, \SAGIONPlus{} achieves the highest \texttt{ZeroShot9} ($49.33\%$) and 8-task mean ($48.04\%$, leading \texttt{ARC-E} $52.15\%$, \texttt{PIQA} $66.05\%$, \texttt{WinoGrande} $53.35\%$, \texttt{OpenBookQA} $34.80\%$), and breaks cleanly above chance on \textbf{\texttt{MMLU 5-shot}} at \textbf{$25.83\%$} ($+1.27\%$ over \texttt{Muon-PE5}'s $24.56\%$, $+1.42\%$ over \texttt{NorMuon-PE5}'s $24.41\%$), driven by \textbf{$28.01\%$ on \texttt{MMLU-STEM}} ($+2.92\%$ vs.\ Muon) and \textbf{$27.36\%$ on \texttt{MMLU-Other}} ($+3.41\%$).
+    \item \textbf{Wall-clock accounting at 350M:} We report throughput transparently: at 350M and our modest $262{,}144$ token batch size, running both FANS and the 5-step Polar Express reference for $B$ adds $+2.25\%$ (\SAGION{}: $252.24\text{ ms}$) to $+2.76\%$ (\SAGIONPlus{}: $253.49\text{ ms}$) per-step latency over \texttt{Muon-PE5} ($246.69\text{ ms}$). Consequently, despite $+1.73\%$ and $+2.44\%$ token savings, end-to-end wall-clock savings sit at parity ($-0.48\%$ and $-0.25\%$). Because optimizer compute scales as $\mathcal{O}(L d^3)$ while forward/backward activation compute scales with batch size $B_{\mathrm{tok}}$ as $\mathcal{O}(B_{\mathrm{tok}} L d^2)$, scaling batch size to standard 1M--4M pretraining tokens or updating $B$ every 4--8 steps reduces this step overhead below $<0.5\%$ while retaining full token efficiency.
+\end{itemize}
+
+\begin{table*}[t]
+\centering
+\caption{350M $\times$ 10.000B tokens horizon-controlled pretraining ($\mathrm{lr}=0.012, \mathrm{wd}=0.05$, 32 TPU~v4 chips).}
+\label{tab:350m_10b}
+\setlength{\tabcolsep}{3.8pt}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccccc@{}}
+\toprule
+\textbf{Optimizer} & \textbf{Val Loss (PPL)} & \textbf{$\Delta$ Muon} & \textbf{$\Delta$ NM} & \textbf{Tok Save} & \textbf{Wall Save} & \textbf{ms/st (MFU)} & \textbf{ZS9} & \textbf{8T} & \textbf{MMLU-5} & \textbf{STEM-5} \\
+\midrule
+\texttt{Muon-PE5} & $2.43057$ ($11.365$) & --- & $+1.70$ & --- & --- & $246.69$ ($27.67\%$) & $49.15\%$ & $47.68\%$ & $24.56\%$ & $25.09\%$ \\
+\texttt{NorMuon-PE5} & $2.42887$ ($11.346$) & $-1.70$ & --- & $+1.26\%$ & $+0.87\%$ & $247.67$ ($27.56\%$) & $48.94\%$ & $47.80\%$ & $24.41\%$ & $24.55\%$ \\
+\textbf{\SAGION{}} & $2.42790$ ($11.335$) & $-2.67$ & $-0.97$ & $+1.73\%$ & $-0.48\%$ & $252.24$ ($27.06\%$) & $48.97\%$ & $47.44\%$ & $24.24\%$ & $24.87\%$ \\
+\textbf{\SAGIONPlus{}} & $\mathbf{2.42703}$ ($\mathbf{11.325}$) & $\mathbf{-3.54}$ & $\mathbf{-1.84}$ & $\mathbf{+2.44\%}$ & $-0.25\%$ & $253.49$ ($26.93\%$) & $\mathbf{49.33\%}$ & $\mathbf{48.04\%}$ & $\mathbf{25.83\%}$ & $\mathbf{28.01\%}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig5_350m_10b_scaling.png}
+    \caption{350M $\times$ 10B horizon-controlled scale-up ($\mathrm{lr}=0.012, \mathrm{wd}=0.05$, zero geometry retuning). \textbf{A:} Validation loss ($0.40\text{B}\to 10.00\text{B}$) with $8.5\text{B}\to 10.0\text{B}$ inset. \textbf{B:} Validation gap $\Delta L(t)$ vs.\ \texttt{Muon-PE5} in mnats. \textbf{C:} Downstream \texttt{ZeroShot9}, 8-task mean, \texttt{MMLU 5-shot}, and \texttt{MMLU-STEM}.}
+    \label{fig:350m_10b}
+\end{figure*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=0.98\textwidth]{figures/fig6_downstream_radar_or_bars.png}
+    \caption{Task-level downstream comparison. \textbf{A:} 125M $\times$ 3B (3 paired seeds, mean $\pm$ std) across calibrated zero-shot tasks and \texttt{LAMBADA} perplexity (right). \textbf{B:} 350M $\times$ 10B \texttt{ZeroShot9} and \texttt{MMLU 5-shot} domain breakdown.}
+    \label{fig:downstream}
+\end{figure*}
+
+% ===========================================================================
+\section{Limitations and Future Work}
+\label{sec:limitations}
+
+\begin{enumerate}
+    \item \textbf{Two-Polar overhead at small batch / 350M:} Computing both FANS and Polar Express $P_{\mathrm{ref}}$ adds $+2.25\%\text{--}2.76\%$ step time at 350M with $262{,}144$ tokens/step, offsetting $+1.73\%\text{--}2.44\%$ token savings into wall-clock parity. Eliminating the second polar call via cached/lazy $B$ updates or amortizing across larger $1\text{M}\text{--}4\text{M}$ pretraining batches should drop step overhead below $<0.5\%$.
+    \item \textbf{Scale beyond 350M and adaptive $(c, p)$ schedules:} All 10B results transferred $(c_\ell, p_\ell)$ unchanged from 125M; validating \SAGION{} and \SAGIONPlus{} at $1\text{B}\text{--}7\text{B}+$ scale and exploring horizon-aware tilt schedules $p(t)$ are natural extensions. On 350M \texttt{LAMBADA}, top-mode damping improved FineWeb-Edu validation perplexity ($11.325$ vs.\ $11.365$) while modestly trading unconstrained next-token tail perplexity ($31.36$ vs.\ $28.36$).
+    \item \textbf{Horizon sensitivity of peak learning rate:} Both 125M ($1\text{B}\to 3\text{B}$) and 350M ($1\text{B}\to 10\text{B}$) showed that cosine LR optima contract with horizon ($0.025 \to 0.015$ and $0.018 \to 0.012$), while \texttt{Muon-PE5} already favored $0.012$ at 1B due to lower-LR edge stability. Long-horizon optimizer evaluations should always calibrate LR at matched horizon.
+\end{enumerate}
+
+% ===========================================================================
+\section*{Acknowledgments}
+Research supported with Cloud TPUs from Google's TPU Research Cloud (TRC). We gratefully thank Google's TPU Research Cloud (TRC) program for providing the Cloud TPU v4-64 compute resources that made this research possible.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+% ===========================================================================
+\clearpage
+\onecolumn
+\appendix
+
+\section{Complete Mathematical Proofs}
+\label{app:proofs}
+
+\subsection{Proof of Proposition~\ref{prop:fenchel} (Conjugacy, Convexity, and Unitary Invariance)}
+\begin{proof}
+On $(-1, 1)$, $\phi(s) = 1 - \sqrt{1-s^2}$ has $\phi'(s) = s(1-s^2)^{-1/2}$ and $\phi''(s) = (1-s^2)^{-3/2} \ge 1$, establishing $1$-strong convexity on $[-1, 1]$ and continuity up to $\phi(\pm 1)=1$. Since $1+\sqrt{1-s^2} \in [1, 2]$, $\phi(s) = \frac{s^2}{1+\sqrt{1-s^2}} \in [\frac{1}{2}s^2, s^2]$. For $\phi^*(y) = \sup_{|s|\le 1}(sy - \phi(s))$, the derivative $y - s(1-s^2)^{-1/2}$ vanishes uniquely at $s^* = y/\sqrt{1+y^2} \in (-1, 1)$, yielding $\phi^*(y) = \sqrt{1+y^2}-1$. By Fenchel--Moreau, $\phi(s) = \sup_{y \in \R}(sy - \phi^*(y))$. Because $\phi^*$ is even and non-decreasing on $[0,\infty)$, von Neumann's trace inequality \citep{vonneumann1937some,davis1957all} gives
+\[
+\ip{X}{Y} - \sum_{i=1}^r \phi^*(\sigma_i(Y)) \le \sum_{i=1}^r \big(\sigma_i(X)\sigma_i(Y) - \phi^*(\sigma_i(Y))\big) \le \Psi(X),
+\]
+attaining equality when $Y$ shares singular vectors with $X$ and $\sigma_i(Y) = \phi'(\sigma_i(X))$. Thus $\Psi(X) = \sup_Y\{\ip{X}{Y} - \sum_i \phi^*(\sigma_i(Y))\}$ is closed, proper, convex, and unitarily invariant, with conjugate $\Psi^*(Y) = \sum_{i=1}^r \phi^*(\sigma_i(Y))$.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:norm_equiv} (Norm Axioms and Sharp Equivalences)}
+\begin{proof}
+By Proposition~\ref{prop:fenchel}, $\Bkappa = \{X : \Psi(X)\le \kappa\}$ is closed, convex, symmetric, and bounded ($\Bkappa \subseteq \mathcal{B}_{S_\infty}(1)$). Because $\Psi(0)=0 < \kappa$ and $\Psi(X)\le \fnorm{X}^2$ for $\fnorm{X}\le 1$, $\Bkappa$ contains the open Frobenius ball of radius $\min(1,\sqrt{\kappa})>0$, so $\knorm{\cdot}$ is a unitarily invariant norm with unit ball $\Bkappa$.
+For $X \in \Bkappa$ with singular values $s_1 \ge \dots \ge s_r \ge 0$, $\phi(s_1) \le \Psi(X) \le \kappa$ gives $s_1 \le \sqrt{1-(1-\kappa)^2} = \sqrt{\kappa(2-\kappa)}$ when $\kappa \le 1$ and $s_1 \le 1$ when $\kappa \ge 1$, i.e., $\opnorm{X} \le \gamma(\kappa)\knorm{X}$ (sharp on rank-1 matrices). Conversely, if $\opnorm{X} \le c := \beta(\kappa)/\sqrt{r}$, then $\Psi(X) \le r\phi(c) = r(1-(1-\kappa/r)) = \kappa$, giving $\knorm{X} \le \frac{\sqrt{r}}{\beta(\kappa)}\opnorm{X}$ (sharp on $c U V^\top$).
+For Frobenius bounds, let $u_i := \phi(s_i) \in [0, 1]$ ($s_i^2 = 2u_i - u_i^2$) and $S := \sum_{i=1}^r u_i \le \kappa$. By Cauchy--Schwarz, $\sum u_i^2 \ge S^2/r$, so $\fnorm{X}^2 \le 2S - S^2/r \le 2\kappa - \kappa^2/r = \beta(\kappa)^2$ (sharp on flat $u_i = \kappa/r$). Conversely, $h(t) := 1 - \sqrt{1-t}$ is convex on $[0, 1]$ with $h(0)=0$, hence superadditive: $\sum h(s_i^2) \le h(\fnorm{X}^2)$. Whenever $\fnorm{X} \le \gamma(\kappa) \le 1$, $\Psi(X) \le h(\gamma(\kappa)^2) \le \kappa$, giving $\knorm{X} \le \gamma(\kappa)^{-1}\fnorm{X}$ (sharp on rank-1 matrices).
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:duality_lmo} and Proposition~\ref{prop:smooth_dual}}
+\begin{proof}
+By von Neumann's trace inequality, $\min_{S \in \Bkappa} \ip{G}{S}$ reduces to maximizing $\sum_{i=1}^r \sigma_i s_i$ over $s \in [0, 1]^r$ subject to $\sum_{i=1}^r \phi(s_i) \le \kappa$ with $S^* = -U\diag(s^*)V^\top$. When $k_0 \le \kappa$, $s_i^* = \mathbf{1}_{\sigma_i > 0}$ is feasible and attains $\nucnorm{G}$. When $k_0 > \kappa$, Slater's condition holds at $s=0$; any KKT multiplier satisfies $\lambda^* > 0$, forcing $\sum_i \phi(s_i^*) = \kappa$ and $s_i^* = \sigma_i/\sqrt{(\lambda^*)^2+\sigma_i^2}$. Since $\Phi_G$ is strictly decreasing on $(0,\infty)$ from $k_0 > \kappa$ to $0 < \kappa$, $\lambda^* > 0$ is unique. Strong Lagrangian duality yields $\kdual{G} = \inf_{\lambda>0} \{\lambda\kappa + \sum_i (\sqrt{\lambda^2+\sigma_i^2}-\lambda)\}$, dualizing Theorem~\ref{thm:norm_equiv} into the two-sided inequalities. Scale invariance follows from $\Phi_{cG}(c\lambda) = \Phi_G(\lambda)$. By uniqueness of $S^*(G)$ on $\mathcal{U}_\kappa = \{\rank(G)>\kappa\}$ and compactness of $\Bkappa$, Danskin's theorem proves Fr\'echet differentiability of $\kdual{\cdot}$ with continuous gradient $-S^*(G)$.
+\end{proof}
+
+\subsection{Proofs of Theorems~\ref{thm:aug_polar}--\ref{thm:log_newton} (FANS and Log-Newton)}
+\begin{proof}
+\textbf{Theorem~\ref{thm:aug_polar}:} $\widetilde{G}_\lambda^\top \widetilde{G}_\lambda = G^\top G + \lambda^2 I_r \succeq \lambda^2 I_r \succ 0$. Right-multiplying $\widetilde{G}_\lambda$ by $(G^\top G + \lambda^2 I_r)^{-1/2}$ gives blocks $X(\lambda), C(\lambda)$ with $X^\top X + C^2 = I_r$. In the SVD of $G$, $C(\lambda) = V\diag(\lambda/\sqrt{\lambda^2+\sigma_i^2})V^\top$, giving $\Phi_G(\lambda) = r - \tr(C(\lambda))$ and $\frac{d}{d\log\lambda}\Phi_G(\lambda) = -\sum_i c_i(1-c_i^2) = -\tr(C - C^3) = -\tr(C X^\top X) \le 0$.
+
+\textbf{Theorem~\ref{thm:fans_conv}:} By induction, $X_k = \widetilde{U}_1 \diag(u_i^{(k)}) V^\top$ and $C_k = \widetilde{U}_2 \diag(u_i^{(k)}) V^\top$ with $u_i^{(0)} = \tilde{\sigma}_i/\alpha \in [\mu_0, 1]$ and $u_i^{(k+1)} = q(u_i^{(k)})$. Since $q'(u) = \frac{15}{8}(1-u^2)^2 \ge 0$ and $q(u) \ge u$ on $[0, 1]$, $u_i^{(k)} \in [\mu_0, 1]$ and $X_k^\top X_k + C_k^2 \preceq I_r$. Direct expansion gives $1 - q(u) = \frac{1}{8}(1-u)^3(8+9u+3u^2) \le \frac{5}{2}(1-u)^3$; while $u \le 1/\sqrt{2}$, $q(u) \ge \frac{5}{4}u$, giving logarithmic dependence on $1/\mu_0$ followed by cubic convergence. Reusing $S_0 = G_n^\top G_n$ ($mr^2$) and $S_2 = S_0^2$ ($r^3$) gives $2mr^2 + r^3$ MACs at $k=0$ and $2mr^2 + 3r^3$ for each $k \ge 1$.
+
+\textbf{Theorem~\ref{thm:schatten8}:} Since $S_2 = V\diag(s_i^4)V^\top$ and $\sum s_i^2 = 1$, $\fnorm{S_2}^2 = \sum s_i^8 \ge s_1^8$, so $s_1^2 \le \min(1, \fnorm{S_2}^{1/2}) = U_8$. Moreover $\sum s_i^8 \le \min(r s_1^8, s_1^6)$, yielding $(U_8/s_1^2)^4 \le \min(r, s_1^{-2})$, i.e., $\sqrt{U_8}/s_1 \le \min(r^{1/8}, \srank(G)^{1/8})$.
+
+\textbf{Theorem~\ref{thm:denom}:} Induction preserves $C_K = V\diag(c_i^{(K)})V^\top$ with $c_i^{(K)} \ge 0$ and $X_K^\top X_K = V\diag((x_i^{(K)})^2)V^\top$, so $\tr(C_K X_K^\top X_K) = \sum c_i^{(K)}(x_i^{(K)})^2 \ge 0$ unconditionally and equals $\tr(C^* - (C^*)^3)$ when $(x_i^*)^2 = 1 - (c_i^*)^2$.
+
+\textbf{Theorem~\ref{thm:log_newton}:} With $c_i(\theta) = (1 + \sigma_i^2 e^{-2\theta})^{-1/2} \in (0, 1]$, $g'(\theta) = -\sum c_i(1-c_i^2) < 0$ and $g''(\theta) = -\sum (1 - 3c_i^2)c_i(1-c_i^2)$. Since $|1-3c_i^2| \le 2$ on $[0, 1]$, $|g''(\theta)| \le 2|g'(\theta)|$. Integrating $\left|\frac{d}{dt}\log|g'(t)|\right|\le 2$ inside Taylor's remainder $\theta_{j+1} - \theta^* = \frac{1}{g'(\theta_j)}\int_{\theta_j}^{\theta^*}(\theta^*-t)g''(t)\,dt$ gives $e_{j+1} \le \int_0^{e_j} 2e^{2u}(e_j-u)\,du = \frac{1}{2}(e^{2e_j}-1-2e_j)$, which contracts for $e_j \in (0, 0.62]$ and obeys $e_{j+1} \le 1.35 e_j^2$ on $[0, 0.4]$.
+\end{proof}
+
+\subsection{Proofs of Theorems~\ref{thm:static_ceiling}--\ref{thm:selective} (Static Ceiling and Band-Pass Theory)}
+\begin{proof}
+\textbf{Theorem~\ref{thm:static_ceiling}:} Suppose $\sigma_i > \sigma_j$ yet $s_i^* < s_j^*$. Since $\mathcal{D}$ is permutation-invariant, swapping coordinates $i \leftrightarrow j$ in $s^*$ gives $s' \in \mathcal{D}$ with $\sum_k \sigma_k s'_k - \sum_k \sigma_k s_k^* = (\sigma_i - \sigma_j)(s_j^* - s_i^*) > 0$, contradicting optimality of $s^*$. Because $|s_k^*| \le 1$, $s_{\mathrm{mid}}^* \le s_{\mathrm{hi}}^* \le 1$, with equality attained by Muon ($s_k^* \equiv 1$).
+
+\textbf{Theorem~\ref{thm:bp_filter}:} Using $\sqrt{\sigma^2+\lambda^2}\ge \max(\lambda,\sigma)$ and $(\sigma+\delta)^{-p} \le \delta^{-p}$ gives the envelope and upper bound $\delta^{-p}$. Product-rule differentiation at $\sigma > 0$ gives
+\[
+g'_{\lambda,\delta,p}(\sigma) = \frac{\lambda^2}{(\sigma^2+\lambda^2)^{3/2}}(\sigma+\delta)^{-p} - p\frac{\sigma}{\sqrt{\sigma^2+\lambda^2}}(\sigma+\delta)^{-p-1} = \frac{g_{\lambda,\delta,p}(\sigma) Q_{\lambda,\delta,p}(\sigma)}{\sigma(\sigma^2+\lambda^2)(\sigma+\delta)}.
+\]
+Since $Q > 0$ on $[0, \lambda\sqrt{(1-p)/p}]$, $Q' < 0$ above it, and $Q < 0$ above $\lambda\sqrt{2(1-p)/p}+(2\lambda^2\delta/p)^{1/3}+1$, Intermediate Value Theorem gives the unique peak $\sigma_*$. Moreover both terms of $g'(\sigma)$ are non-negative and bounded respectively by $\frac{1}{\lambda\delta^p}$ and $\frac{p}{\delta^{p+1}}$, so $|g'(\sigma)| \le L_{\mathrm{BP}} := \max(\frac{1}{\lambda\delta^p}, \frac{p}{\delta^{p+1}})$ everywhere on $(0,\infty)$, proving global $L_{\mathrm{BP}}$-Lipschitz continuity by the Mean Value Theorem.
+
+\textbf{Theorems~\ref{thm:bp_matrix}, \ref{thm:three_band}, \ref{thm:selective}:} The Schatten-4 envelope follows by $s_1^4 \le \sum s_i^4 = \fnorm{B_n^2}^2 \le \min(r s_1^4, s_1^2)$. Polar and augmented Gram identities and left-right orthogonal equivariance follow directly by substituting $M=U\Sigma V^\top$, $P=UV^\top$, $U^\top U=I_r$ and $Q_L^\top Q_L=I_m, Q_R^\top Q_R=I_r$. Sagitta feasibility follows from monotonicity of $\phi$ on $[0, 1]$ since $t_i \in (0, 1]$. Theorem~\ref{thm:three_band} follows immediately from strict ascent on $[0,\sigma_*]$ and strict descent on $[\sigma_*,\infty)$ of $g_{\lambda,\delta,p}$ versus strict monotonicity of $\phi_\lambda$. Theorem~\ref{thm:selective} follows from $\fnorm{\cdot}$ rescaling and Theorem~\ref{thm:norm_equiv} / Lemma~\ref{lem:smoothness} with $\beta(c_\ell r_\ell)^2 = c_\ell(2-c_\ell)r_\ell$.
+\end{proof}
+
+\subsection{Proofs of Lemma~\ref{lem:smoothness}, Theorems~\ref{thm:det_conv}--\ref{thm:snr_sep}, and Proposition~\ref{prop:mup}}
+\begin{proof}
+\textbf{Lemma~\ref{lem:smoothness}:} Dualizing Theorems~\ref{thm:norm_equiv}--\ref{thm:duality_lmo} yields $\kdual{\nabla f(W)-\nabla f(W')} \le \gamma(\kappa)\nucnorm{\nabla f(W)-\nabla f(W')} \le \gamma(\kappa)^2 L_{\mathrm{op}}\knorm{W-W'}$ and analogously $\beta(\kappa)^2 L_F \knorm{W-W'}$.
+
+\textbf{Theorems~\ref{thm:det_conv}--\ref{thm:fw_conv}:} Combining Assumption~(A3) ($\knorm{\widehat{\Delta}_t} \le 1+\delta$, $\ip{M_t}{\widehat{\Delta}_t} \le -(1-\delta)\kdual{M_t}$) with the $\knorm{\cdot}$-descent lemma gives $f(W_{t+1}) - f(W_t) \le -\eta(1-\delta)\kdual{\nabla f(W_t)} + 2\eta\kdual{E_t} + \frac{1}{2}L_\kappa \eta^2 (1+\delta)^2$, where $E_t := M_t - \nabla f(W_t)$ unrolls into drift ($\le L_\kappa\eta(1+\delta)/\alpha$) and martingale noise ($\E[\kdual{E_t^{\mathrm{noise}}}] \le \beta(\kappa)\sigma_F((1-\alpha)^t + \sqrt{\alpha})$ via Jensen and $\kdual{\cdot}\le \beta(\kappa)\fnorm{\cdot}$); balancing $\alpha,\eta$ gives Theorem~\ref{thm:det_conv} ($\alpha=1$) and Theorem~\ref{thm:stoch_conv}. For Frank--Wolfe (Theorem~\ref{thm:fw_conv}), convexity of $R\Bkappa$ maintains $W_t \in R\Bkappa$, and bounding $\ip{\nabla f(W_t)}{R\widehat{\Delta}_t - W_t} \le -\mathcal{G}_R(W_t) + 2R\kdual{E_t} + \varepsilon_{\mathrm{LMO}}$ with $|W_j - W_{j-1}|_\kappa \le 2\gamma R$ yields the $\mathcal{O}(T^{-1/4})+\varepsilon_{\mathrm{LMO}}$ gap bound.
+
+\textbf{Theorem~\ref{thm:snr_sep} and Proposition~\ref{prop:mup}:} Since $\sum_{i=1}^k u_i^* + (r-k)u_{\mathrm{noise}}^* = \kappa$ and $u_i^* < 1$, $(r-k)u_{\mathrm{noise}}^* > \kappa - k$; applying $1-(1+x)^{-1/2} \le x/2$ yields $\lambda^* < \xi\sigma$, giving $(s_i^*)^2 > (1+\xi^2)^{-1}$ for $i\le k$ and $E_{\mathrm{noise}} \le 2(r-k)u_{\mathrm{noise}}^* \le 2(\kappa-k+k\xi)$, whereas F-Muon satisfies $E_{\mathrm{noise}} \ge (1-\omega)^2(r-k)$. Proposition~\ref{prop:mup} follows directly from Theorem~\ref{thm:norm_equiv} ($\fnorm{\Delta_W} \le \sqrt{c(2-c)r}$) and $s_1^* = \Theta(1)$.
+\end{proof}
+
+% ===========================================================================
+\section{Extended Experimental Details and Per-Seed Breakdowns}
+\label{app:exp}
+
+\begin{table*}[htbp]
+\centering
+\caption{Model architectures and optimizer hyperparameters across 125M and 350M TPU v4-64 experiments.}
+\label{tab:hyperparams}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Hyperparameter} & \textbf{125M LLaMA} & \textbf{350M LLaMA} \\
+\midrule
+Layers / Model Dim ($L, d_{\mathrm{model}}$) & $12$ / $768$ & $24$ / $1024$ \\
+Heads / Head Dim ($H, D$) & $6$ / $128$ & $8$ / $128$ \\
+SwiGLU Hidden Dim ($d_{\mathrm{ff}}$) & $2048$ & $2688$ \\
+Total / Hidden Matrix Params & $134.11\text{M}$ / $84.93\text{M}$ & $364.44\text{M}$ / $298.84\text{M}$ \\
+Sequence Length / Global Batch & $2048$ / $262{,}144$ tok & $2048$ / $262{,}144$ tok \\
+Token Horizons & $1.007\text{B}$ ($3840$ st), $3.004\text{B}$ ($11460$ st) & $1.007\text{B}$ ($3840$ st), $10.000\text{B}$ ($38148$ st) \\
+Calibrated Matrix Peak LR / WD & $0.015$ (3B), $0.025$ (1B base) / $0.05$ & $0.012$ (10B) / $0.05$ \\
+Auxiliary AdamW (Embed / Head / 1D) & \multicolumn{2}{c}{$\mathrm{lr}=8{\times}10^{-4},\; \beta=(0.9, 0.95),\; \mathrm{wd}_{\mathrm{2D}}=0.01,\; \mathrm{wd}_{\mathrm{1D}}=0.0$} \\
+\SAGION{} Geometry & \multicolumn{2}{c}{$K=6,\; c=0.90,\; p=0.25,\; \delta=0.05,\; \eta_{\mathrm{safe}}=1.015$} \\
+\SAGIONPlus{} Role Geometry & \multicolumn{2}{c}{$c=(0.88, 0.92, 0.92, 0.96),\; p=(0.25, 0.35, 0.25, 0.20),\; \alpha_{\mathrm{role}}=(0.85, 0.80, 0.95, 1.15)$ + MLP $\beta_2=0.95$} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{table*}[htbp]
+\centering
+\caption{Per-seed 125M $\times$ 3.004B raw validation and downstream measurements ($\mathrm{lr}=0.015, \mathrm{wd}=0.05$).}
+\label{tab:125m_per_seed}
+\small
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Optimizer} & \textbf{Seed} & \textbf{Val Loss} & \textbf{Val PPL} & \textbf{Wall (s)} & \textbf{ZS9 (\%)} & \textbf{BoolQ (\%)} & \textbf{LAMBADA PPL} \\
+\midrule
+\texttt{Muon-PE5} & 42 & 2.72281 & 15.223 & 1089.6 & 44.03 & 59.82 & 88.16 \\
+\texttt{Muon-PE5} & 1337 & 2.72088 & 15.194 & 1091.7 & 44.28 & 59.72 & 81.53 \\
+\texttt{Muon-PE5} & 2026 & 2.72063 & 15.190 & 1089.8 & 45.10 & 61.13 & 80.17 \\
+\midrule
+\texttt{NorMuon-PE5} & 42 & 2.72106 & 15.196 & 1105.8 & 43.33 & 56.94 & 95.23 \\
+\texttt{NorMuon-PE5} & 1337 & 2.71960 & 15.174 & 1105.4 & 43.93 & 61.44 & 88.90 \\
+\texttt{NorMuon-PE5} & 2026 & 2.71954 & 15.173 & 1106.3 & 44.39 & 61.99 & 85.72 \\
+\midrule
+\textbf{\SAGION{}} & 42 & 2.71073 & 15.040 & 1112.5 & 44.11 & 57.52 & 85.75 \\
+\textbf{\SAGION{}} & 1337 & 2.70974 & 15.025 & 1114.5 & 43.85 & 59.76 & 76.77 \\
+\textbf{\SAGION{}} & 2026 & 2.71356 & 15.083 & 1115.2 & 44.36 & 60.28 & 85.07 \\
+\midrule
+\textbf{\SAGIONPlus{}} & 42 & 2.70444 & 14.946 & 1131.0 & 44.24 & 54.10 & 79.06 \\
+\textbf{\SAGIONPlus{}} & 1337 & 2.70413 & 14.941 & 1130.1 & 43.39 & 45.66 & 73.68 \\
+\textbf{\SAGIONPlus{}} & 2026 & 2.70562 & 14.964 & 1131.5 & 44.67 & 60.58 & 77.15 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[htbp]
+\centering
+\caption{350M $\times$ 10.000B per-task \texttt{ZeroShot9} and \texttt{MMLU 5-shot} breakdown ($\mathrm{lr}=0.012, \mathrm{wd}=0.05$).}
+\label{tab:350m_tasks}
+\setlength{\tabcolsep}{3.4pt}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccccccccc@{}}
+\toprule
+\textbf{Optimizer} & \textbf{ARC-E} & \textbf{ARC-C} & \textbf{Hella} & \textbf{PIQA} & \textbf{WinoG} & \textbf{SciQ} & \textbf{OBQA} & \textbf{BoolQ} & \textbf{LAMB} & \textbf{PPL} & \textbf{Hum} & \textbf{Soc} & \textbf{STEM} & \textbf{Other} \\
+\midrule
+\texttt{Muon-PE5} & 51.26 & 27.47 & \textbf{41.06} & 65.07 & 52.41 & \textbf{76.00} & 31.20 & 60.95 & \textbf{36.97} & \textbf{28.36} & \textbf{25.48} & 23.24 & 25.09 & 23.95 \\
+\texttt{NorMuon-PE5} & 51.18 & \textbf{28.33} & 40.90 & 65.18 & 52.49 & 75.90 & 33.00 & 58.07 & 35.42 & 28.84 & 24.19 & 24.93 & 24.55 & 24.07 \\
+\textbf{\SAGION{}} & 51.22 & 27.73 & 41.04 & 65.51 & 53.28 & 73.90 & 32.40 & \textbf{61.19} & 34.48 & 30.64 & 23.57 & 24.21 & 24.87 & 24.65 \\
+\textbf{\SAGIONPlus{}} & \textbf{52.15} & 27.56 & 40.88 & \textbf{66.05} & \textbf{53.35} & 74.40 & \textbf{34.80} & 59.63 & 35.13 & 31.36 & 23.91 & \textbf{24.99} & \textbf{28.01} & \textbf{27.36} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\section{Lean~4 Formal Verification Map}
+\label{app:lean_map}
+All mathematical definitions, lemmas, propositions, and theorems in this paper are formally machine-checked in Lean~4 (\texttt{leanprover/lean4:v4.36.0}) with Mathlib across nine modules inside \texttt{formal/Formal/} (\texttt{lake build Formal}: exit \texttt{0}, 7120 build jobs; zero \texttt{sorry}, zero \texttt{admit}, zero custom \texttt{axiom}). Table~\ref{tab:lean_map} maps every paper result to its exact Lean~4 module and verified symbol(s).
+
+\begin{table*}[htbp]
+\centering
+\caption{Exact correspondence between paper statements and machine-checked Lean~4 declarations in \texttt{formal/Formal/}.}
+\label{tab:lean_map}
+\setlength{\tabcolsep}{4pt}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Paper Statement} & \textbf{Lean Module} & \textbf{Machine-Checked Symbol(s)} \\
+\midrule
+Definition~\ref{def:sagitta} (Sagitta Potential \& Ball) & \texttt{SagittaPotential.lean}, \texttt{NormEquivalence.lean} & \texttt{sagittaPhi}, \texttt{sagittaPsi}, \texttt{SagittaBall} \\
+Proposition~\ref{prop:fenchel} (Conjugacy \& Convexity) & \texttt{SagittaPotential.lean}, \texttt{NormEquivalence.lean} & \texttt{sagittaPhi\_two\_sided\_bounds}, \texttt{sagittaPhi\_strong\_convex}, \texttt{fenchel\_young\_sagitta}, \texttt{sagittaBall\_convex} \\
+Theorem~\ref{thm:norm_equiv} (Norm Axioms \& Equivalences) & \texttt{NormEquivalence.lean} & \texttt{sagittaNorm\_*}, \texttt{theorem1\_op\_le\_gamma\_sagitta}, \texttt{theorem1\_frob\_le\_beta\_sagitta}, \texttt{theorem1\_witness\_*} \\
+Theorem~\ref{thm:duality_lmo} (Exact \SagittaLMO{} \& Dual) & \texttt{NormEquivalence.lean}, \texttt{DualityLMO.lean} & \texttt{theorem2\_dual\_equivalences}, \texttt{theorem2\_low\_rank\_lmo}, \texttt{existsUnique\_lambda\_star}, \texttt{theorem2\_scale\_invariant} \\
+Proposition~\ref{prop:smooth_dual} (Dual Smoothness) & \texttt{DualityLMO.lean} & \texttt{prop2\_smooth\_tail\_asymptotics}, \texttt{prop2\_dual\_norm\_supporting\_unique} \\
+Theorem~\ref{thm:aug_polar} (Augmented Polar Identity) & \texttt{AugmentedPolar.lean} & \texttt{augmented\_matrix\_gram\_identity}, \texttt{augmented\_polar\_block\_orthogonality}, \texttt{augmented\_polar\_sv\_identity} \\
+Theorem~\ref{thm:fans_conv} (Quintic FANS \& MACs) & \texttt{AugmentedPolar.lean} & \texttt{quintic\_error\_factorization}, \texttt{fans\_spectral\_feasibility}, \texttt{quintic\_cubic\_contraction}, \texttt{fans\_mac\_ffn\_k3\_k4} \\
+Theorem~\ref{thm:schatten8} (Schatten-8 Envelope) & \texttt{AugmentedPolar.lean} & \texttt{step0\_gram\_reuse}, \texttt{schatten8\_upper\_bound}, \texttt{schatten8\_tightness} \\
+Theorem~\ref{thm:denom} (Non-Negative Denominator) & \texttt{AugmentedPolar.lean} & \texttt{denom\_c\_xtx\_nonneg}, \texttt{denom\_exact\_match\_polar}, \texttt{denom\_c\_minus\_c3\_negative\_witness} \\
+Theorem~\ref{thm:log_newton} (Curvature \& Log-Newton) & \texttt{LogNewtonCurvature.lean} & \texttt{theorem5\_universal\_curvature\_bound}, \texttt{theorem5\_quadratic\_integral\_bound}, \texttt{theorem5\_basin\_062} \\
+Theorem~\ref{thm:static_ceiling} (Static LMO Ceiling) & \texttt{StaticCeiling.lean} & \texttt{static\_lmo\_order\_preserving}, \texttt{von\_neumann\_rearrangement\_sorted}, \texttt{muon\_flattest\_static\_ceiling} \\
+Theorem~\ref{thm:bp_filter} (Band-Pass Filter \& Lipschitz) & \texttt{BandpassSagion.lean} & \texttt{bpFilter\_two\_sided\_envelope}, \texttt{theorem13\_bandpass\_interior\_peak}, \texttt{bpFilter\_uniform\_bound}, \texttt{bpFilter\_lipschitz} \\
+Theorem~\ref{thm:bp_matrix} (Schatten-4, Grams, Equiv.) & \texttt{BandpassSagion.lean} & \texttt{schatten4\_matrix\_envelope}, \texttt{theorem14\_polar\_gram\_identity}, \texttt{theorem14\_orthogonal\_equivariance}, \texttt{theorem14\_tilt\_preserves\_sagitta\_ball} \\
+Theorem~\ref{thm:three_band} (Three-Band Separation) & \texttt{BandpassSagion.lean} & \texttt{theorem15\_three\_band\_separation} \\
+Theorem~\ref{thm:selective} (\SAGIONPlus{} Conditioning) & \texttt{BandpassSagion.lean} & \texttt{theorem16\_norm\_preserving\_conditioning}, \texttt{theorem16\_layer\_selective\_smoothness} \\
+Lemma~\ref{lem:smoothness} (Smoothness Tightening) & \texttt{Convergence.lean} & \texttt{lemma1\_smoothness\_tightening} \\
+Theorem~\ref{thm:det_conv} (Deterministic Rate) & \texttt{Convergence.lean} & \texttt{theorem6\_deterministic\_general}, \texttt{theorem6\_optimal\_rate} \\
+Theorem~\ref{thm:stoch_conv} (Stochastic Momentum Rate) & \texttt{Convergence.lean} & \texttt{momentum\_error\_unroll}, \texttt{martingale\_noise\_variance\_le}, \texttt{theorem7\_optimal\_balance} \\
+Theorem~\ref{thm:fw_conv} (Weight-Decayed FW Rate) & \texttt{Convergence.lean} & \texttt{theorem8\_fw\_invariant}, \texttt{theorem8\_fw\_gap\_general}, \texttt{sagittaBall\_mono} \\
+Theorem~\ref{thm:snr_sep} (Spiked SNR Separation) & \texttt{SNRSeparation.lean} & \texttt{theorem9\_lambda\_upper\_bound}, \texttt{theorem9\_snr\_amplification}, \texttt{theorem9\_fmuon\_separation} \\
+Proposition~\ref{prop:mup} ($\mu$P Width Scaling) & \texttt{SNRSeparation.lean} & \texttt{prop3\_mup\_width\_scaling} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\end{document}

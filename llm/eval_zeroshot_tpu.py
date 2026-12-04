@@ -1,4 +1,4 @@
-"""32-TPU distributed JAX zero-shot & MMLU log-likelihood evaluator for BP-SAGION."""
+"""32-TPU distributed JAX zero-shot & MMLU log-likelihood evaluator for SAGION / SAGION+."""
 
 from __future__ import annotations
 

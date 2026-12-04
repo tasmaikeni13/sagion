@@ -1,6 +1,6 @@
-# SAGION Empirical, TPU v4 & Formal Verification Report
+# Sagitta-LMO & FANS Empirical, TPU v4 & Formal Verification Report
 
-This report documents the mathematical, numerical, empirical, TPU v4 performance, and Lean 4 formal validation of **SAGION** ([`sagion.md`](../sagion.md)) and its inner polar solver **FANS**, executed across **32 TPU v4 cores (8 workers)**.
+This report documents the mathematical, numerical, empirical, TPU v4 performance, and Lean 4 formal validation of the monotone **Sagitta-LMO** (`FANS`) spectral ball oracle ([`sagion.md`](../sagion.md)) across synthetic, MLP/Transformer scaling, and TPU v4 kernel benchmarks executed on **32 TPU v4 cores (8 workers)**. (Full-scale LLM pretraining in [`llm/`](../llm/) composes this `Sagitta-LMO` / `FANS` tail-zeroing primitive with top-curvature Band-Pass tilting to form **`SAGION`** and **`SAGION+`**.)
 
 > **Verification & Reproducibility:** All plots ([`plots/`](plots/)) and statistical tables in this report are generated directly from saved JSON artifacts in [`results/`](results/) via [`make_plots_and_report.py`](make_plots_and_report.py), [`pillar5_theory_audit.py`](pillar5_theory_audit.py), and the machine-checked Lean 4 package [`formal/`](../formal/THEOREM_MAP.md).
 
@@ -9,11 +9,11 @@ This report documents the mathematical, numerical, empirical, TPU v4 performance
 ## 1. Executive Summary
 
 * **FANS Numerical Fidelity & Stability (Theorems 10–11):** Using Frobenius pre-normalization, a certified Schatten-8 spectral envelope ($\|G_n\|_{S_8}^2 \le \min(1, \|S_2\|_F^{1/2})$ with zero extra matmuls via Step-0 Gram reuse), $\mu_0$-adaptive minimax odd-quintic polynomials, `fp32` $r\times r$ dual state with native `bf16->fp32` MXU matmuls, polar-calibrated trace correction, and the unconditionally non-negative trace denominator $\operatorname{tr}(C_K X_K^\top X_K)$ achieves **$0.55\%$ ($K=4$)** and **$0.58\%$ ($K=5$)** median static LMO error (**0 NaNs**) and **$0.04\%\text{--}0.59\%$** online dual-multiplier tracking error across 2,000 steps.
-* **Noisy & Non-Stationary Quadratics (Task 1):** Across 4 noisy/heavy-tailed/annealing/shifting regimes (`d=512, n=16`), fixed tight-budget `SAGION (c=0.05)` achieves **$2.5077\text{--}2.7274$** loss (`SAGION adaptive wide`: **$2.6528\text{--}3.0652$**) vs. `Muon-NS5` **$3.2541\text{--}4.2369$** ($1.3\times\text{--}1.7\times$ lower loss).
-* **$\mu$P Feature Learning (`DeepLinear` & `SwiGLU d=256..2048`, Task 2):** Adaptive `SAGION` ranks **#1 among all matrix optimizers across all 5 architectures** ($0.01205$, $0.06021$, $0.07062$, $0.07958$, $0.08744$), beating `Muon-NS5` ($0.01230..0.08833$) with non-overlapping 95% CIs at `deep_linear` and `d >= 1024`.
-* **TPU v4 End-to-End Throughput & Compute-Matched Scaling:** End-to-end JIT-compiled `SwiGLU d=2048 -> 8192` executes **`SAGION (K=3)` in $8.201\text{ ms/step}$** — **$16.5\%$ faster** per step than 5-step `Muon-NS5` ($9.828\text{ ms}$) and `Muon-PE5` ($9.824\text{ ms}$). Matched to $\le 95.5\%$ of Muon's wall-clock time ($400$ vs $330$ steps), `SAGION (c=0.80, K=3)` improves `d=2048` validation loss to **$0.08575 \pm 0.00028$** vs Muon **$0.08833 \pm 0.00028$**.
-* **Transformers (Task 3):** High-SNR Edge-of-Stability (`d=512, noise=0.4`) is led by `Muon-NS5` ($0.03928$), closely matched by `SAGION (c=0.85, K=4)` ($0.03940$), `SAGION (c=0.80, K=3)` ($0.03953$ at $16.5\%$ faster step time), and EoS-safe adaptive `SAGION (c_min=0.25)` ($0.03971$) — all ahead of `Muon-PE5` ($0.04074$). At `noise=2.0`, `SAGION (c=0.85)` ($0.06503$) and adaptive `SAGION` ($0.06509$) tie 5-step Muon ($0.06502\text{--}0.06503$).
-* **Machine-Checked Lean 4 Formalization:** Standalone Lean `v4.36.0` + Mathlib `v4.36.0` package ([`formal/`](../formal/THEOREM_MAP.md)) passes `lake build Formal` (`exit 0`, 7098 jobs) across all 7 modules with **zero `sorry`**, **zero `admit`**, and **zero custom `axiom`**.
+* **Noisy & Non-Stationary Quadratics (Task 1):** Across 4 noisy/heavy-tailed/annealing/shifting regimes (`d=512, n=16`), fixed tight-budget `Sagitta-LMO (c=0.05)` achieves **$2.5077\text{--}2.7274$** loss (`Sagitta-LMO adaptive wide`: **$2.6528\text{--}3.0652$**) vs. `Muon-NS5` **$3.2541\text{--}4.2369$** ($1.3\times\text{--}1.7\times$ lower loss).
+* **$\mu$P Feature Learning (`DeepLinear` & `SwiGLU d=256..2048`, Task 2):** Adaptive `Sagitta-LMO` ranks **#1 among all matrix optimizers across all 5 architectures** ($0.01205$, $0.06021$, $0.07062$, $0.07958$, $0.08744$), beating `Muon-NS5` ($0.01230..0.08833$) with non-overlapping 95% CIs at `deep_linear` and `d >= 1024`.
+* **TPU v4 End-to-End Throughput & Compute-Matched Scaling:** End-to-end JIT-compiled `SwiGLU d=2048 -> 8192` executes **`Sagitta-LMO (K=3)` in $8.201\text{ ms/step}$** — **$16.5\%$ faster** per step than 5-step `Muon-NS5` ($9.828\text{ ms}$) and `Muon-PE5` ($9.824\text{ ms}$). Matched to $\le 95.5\%$ of Muon's wall-clock time ($400$ vs $330$ steps), `Sagitta-LMO (c=0.80, K=3)` improves `d=2048` validation loss to **$0.08575 \pm 0.00028$** vs Muon **$0.08833 \pm 0.00028$**.
+* **Transformers (Task 3):** High-SNR Edge-of-Stability (`d=512, noise=0.4`) is led by `Muon-NS5` ($0.03928$), closely matched by `Sagitta-LMO (c=0.85, K=4)` ($0.03940$), `Sagitta-LMO (c=0.80, K=3)` ($0.03953$ at $16.5\%$ faster step time), and EoS-safe adaptive `Sagitta-LMO (c_min=0.25)` ($0.03971$) — all ahead of `Muon-PE5` ($0.04074$). At `noise=2.0`, `Sagitta-LMO (c=0.85)` ($0.06503$) and adaptive `Sagitta-LMO` ($0.06509$) tie 5-step Muon ($0.06502\text{--}0.06503$).
+* **Machine-Checked Lean 4 Formalization:** Lean `v4.36.0` + Mathlib `v4.36.0` package ([`formal/`](../formal/THEOREM_MAP.md)) passes `lake build Formal` (`exit 0`, 7120 jobs) across all 9 modules with **zero `sorry`**, **zero `admit`**, and **zero custom `axiom`**.
 
 ---
 
@@ -65,36 +65,36 @@ Across $8,064$ Monte Carlo draws ($n=48$ per condition), FANS with minimax polyn
 
 | Optimizer (Best Tuned LR) | Stationary Low-SNR | Annealing SNR | Heavy-Tailed Noise | Shifting Subspace |
 | :--- | :---: | :---: | :---: | :---: |
-| **`SAGION (c=0.05, K=4)`** | **$2.7274 \pm 0.0453$** | **$2.5716 \pm 0.0626$** | **$2.7180 \pm 0.0463$** | **$2.5077 \pm 0.1328$** |
-| **`SAGION (adap. wide: 0.05..0.85)`** | **$3.0597 \pm 0.0832$** | **$2.6528 \pm 0.1083$** | **$3.0652 \pm 0.0926$** | **$2.7011 \pm 0.1912$** |
-| **`SAGION (adap. bal: 0.25..0.85)`** | $3.5168 \pm 0.1045$ | $3.5153 \pm 0.0936$ | $3.4355 \pm 0.1182$ | $2.9138 \pm 0.2083$ |
+| **`Sagitta-LMO (c=0.05, K=4)`** | **$2.7274 \pm 0.0453$** | **$2.5716 \pm 0.0626$** | **$2.7180 \pm 0.0463$** | **$2.5077 \pm 0.1328$** |
+| **`Sagitta-LMO (adap. wide: 0.05..0.85)`** | **$3.0597 \pm 0.0832$** | **$2.6528 \pm 0.1083$** | **$3.0652 \pm 0.0926$** | **$2.7011 \pm 0.1912$** |
+| **`Sagitta-LMO (adap. bal: 0.25..0.85)`** | $3.5168 \pm 0.1045$ | $3.5153 \pm 0.0936$ | $3.4355 \pm 0.1182$ | $2.9138 \pm 0.2083$ |
 | `Fixed-Ridge (tilde_lam=0.15)` | $3.7120 \pm 0.0645$ | $3.6969 \pm 0.0963$ | $3.7092 \pm 0.0748$ | $3.8067 \pm 0.2923$ |
 | `F-Muon (omega=0.25)` | $3.7922 \pm 0.0931$ | $3.7975 \pm 0.0716$ | $3.7393 \pm 0.1006$ | $3.2336 \pm 0.2134$ |
 | `AdamW` | $4.0758 \pm 0.1501$ | $3.9494 \pm 0.1310$ | $4.0197 \pm 0.1658$ | $4.6948 \pm 0.5881$ |
 | `Muon-NS5` | $4.0252 \pm 0.0957$ | $4.2369 \pm 0.1141$ | $4.0087 \pm 0.1050$ | $3.2541 \pm 0.1771$ |
 | `Muon-PE5` | $4.1202 \pm 0.0897$ | $4.2799 \pm 0.0930$ | $4.0877 \pm 0.0739$ | $3.2483 \pm 0.1747$ |
 
-Both `SAGION (c=0.05)` and `SAGION (adaptive wide)` outperform `Muon-NS5`, `Muon-PE5`, `F-Muon`, `Fixed-Ridge`, and `AdamW` with **non-overlapping 95% confidence intervals** across all four regimes.
+Both `Sagitta-LMO (c=0.05)` and `Sagitta-LMO (adaptive wide)` outperform `Muon-NS5`, `Muon-PE5`, `F-Muon`, `Fixed-Ridge`, and `AdamW` with **non-overlapping 95% confidence intervals** across all four regimes.
 
 ### 3.3 Task 2: $\mu$P Feature Learning (`DeepLinear` & `SwiGLU d=256..2048`, $n=12$ seeds, 95% CI)
 
-In wide neural mini-batches, raw gradient-momentum cosine averages $\rho_t \approx 0.0138$; calibrating SAGION's signed persistence ramp with $\rho_{1/2}=0.025$ and RMS-matched $\mu$P scaling (`Algorithm 2`, `Theorem 12`) achieves consistent #1 ranking among matrix optimizers across all widths:
+In wide neural mini-batches, raw gradient-momentum cosine averages $\rho_t \approx 0.0138$; calibrating Sagitta-LMO's signed persistence ramp with $\rho_{1/2}=0.025$ and RMS-matched $\mu$P scaling (`Algorithm 2`, `Theorem 12`) achieves consistent #1 ranking among matrix optimizers across all widths:
 
 ![SwiGLU μP width scaling and d=2048 compute-matched comparison](plots/task2_swiglu_scaling.png)
 
 | Optimizer | `DeepLinear d=512` | `SwiGLU d=256` | `SwiGLU d=512` | `SwiGLU d=1024` | `SwiGLU d=2048` |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **`SAGION (adap. wide)`** | **$0.01205 \pm 0.00006$** | **$0.06021 \pm 0.00045$** | $0.07099 \pm 0.00035$ | **$0.07958 \pm 0.00041$** | **$0.08744 \pm 0.00026$** |
-| **`SAGION (adap. bal)`** | $0.01280 \pm 0.00008$ | $0.06044 \pm 0.00045$ | **$0.07062 \pm 0.00035$** | $0.07979 \pm 0.00042$ | $0.08790 \pm 0.00027$ |
-| `SAGION (c=0.35, K=4)` | $0.01541 \pm 0.00011$ | $0.06159 \pm 0.00044$ | $0.07186 \pm 0.00035$ | $0.08002 \pm 0.00041$ | $0.08789 \pm 0.00027$ |
-| `SAGION (c=0.80, K=3)` | $0.01424 \pm 0.00009$ | $0.06096 \pm 0.00044$ | $0.07187 \pm 0.00034$ | $0.08010 \pm 0.00041$ | $0.08749 \pm 0.00028$ |
+| **`Sagitta-LMO (adap. wide)`** | **$0.01205 \pm 0.00006$** | **$0.06021 \pm 0.00045$** | $0.07099 \pm 0.00035$ | **$0.07958 \pm 0.00041$** | **$0.08744 \pm 0.00026$** |
+| **`Sagitta-LMO (adap. bal)`** | $0.01280 \pm 0.00008$ | $0.06044 \pm 0.00045$ | **$0.07062 \pm 0.00035$** | $0.07979 \pm 0.00042$ | $0.08790 \pm 0.00027$ |
+| `Sagitta-LMO (c=0.35, K=4)` | $0.01541 \pm 0.00011$ | $0.06159 \pm 0.00044$ | $0.07186 \pm 0.00035$ | $0.08002 \pm 0.00041$ | $0.08789 \pm 0.00027$ |
+| `Sagitta-LMO (c=0.80, K=3)` | $0.01424 \pm 0.00009$ | $0.06096 \pm 0.00044$ | $0.07187 \pm 0.00034$ | $0.08010 \pm 0.00041$ | $0.08749 \pm 0.00028$ |
 | `Muon-NS5` | $0.01230 \pm 0.00006$ | $0.06063 \pm 0.00044$ | $0.07107 \pm 0.00034$ | $0.08084 \pm 0.00043$ | $0.08833 \pm 0.00028$ |
 | `Muon-PE5` | $0.01262 \pm 0.00007$ | $0.06096 \pm 0.00044$ | $0.07189 \pm 0.00034$ | $0.08043 \pm 0.00042$ | $0.08849 \pm 0.00029$ |
 | `F-Muon (ω=0.25)` | $0.01255 \pm 0.00007$ | $0.06100 \pm 0.00046$ | $0.07113 \pm 0.00034$ | $0.08054 \pm 0.00043$ | $0.08935 \pm 0.00028$ |
 | `AdamW` *(diagonal ref.)* | $0.01731 \pm 0.00009$ | $0.06153 \pm 0.00046$ | $0.07100 \pm 0.00033$ | *$0.07764 \pm 0.00039$* | *$0.08334 \pm 0.00023$* |
-| **`SAGION (c=0.80, K=3)` (400 wall-matched)** | — | — | — | — | **$0.08575 \pm 0.00028$** |
+| **`Sagitta-LMO (c=0.80, K=3)` (400 wall-matched)** | — | — | — | — | **$0.08575 \pm 0.00028$** |
 
-**Diagonal preconditioning boundary:** Adaptive `SAGION` ranks **#1 among all orthogonal/matrix optimizers across all 5 architectures**, beating `Muon-NS5`, `Muon-PE5`, and `F-Muon` with non-overlapping 95% CIs on `deep_linear` (`0.01205` vs `0.01230`), `SwiGLU d=1024` (`0.07958` vs `0.08043`/`0.08084`), and `SwiGLU d=2048` (`0.08744` vs `0.08833`). On the synthetic `SwiGLU` task with axis-aligned power-law features at $d \ge 1024$, elementwise diagonal `AdamW` attains lower validation loss (`0.08334` at `d=2048`), whereas in `Task 3` (Transformers) matrix preconditioning outperforms `AdamW` substantially ($\approx 0.039\text{ vs }0.052$).
+**Diagonal preconditioning boundary:** Adaptive `Sagitta-LMO` ranks **#1 among all orthogonal/matrix optimizers across all 5 architectures**, beating `Muon-NS5`, `Muon-PE5`, and `F-Muon` with non-overlapping 95% CIs on `deep_linear` (`0.01205` vs `0.01230`), `SwiGLU d=1024` (`0.07958` vs `0.08043`/`0.08084`), and `SwiGLU d=2048` (`0.08744` vs `0.08833`). On the synthetic `SwiGLU` task with axis-aligned power-law features at $d \ge 1024$, elementwise diagonal `AdamW` attains lower validation loss (`0.08334` at `d=2048`), whereas in `Task 3` (Transformers) matrix preconditioning outperforms `AdamW` substantially ($\approx 0.039\text{ vs }0.052$).
 
 ### 3.4 Task 3: Transformer Attention + MLP Benchmark ($n=12$ seeds, 95% CI)
 
@@ -105,15 +105,15 @@ In wide neural mini-batches, raw gradient-momentum cosine averages $\rho_t \appr
 | `Muon-NS5` | $0.03735 \pm 0.00166$ | **$0.03928 \pm 0.00103$** | **$0.06503 \pm 0.00094$** |
 | `Muon-PE5` | **$0.03649 \pm 0.00125$** | $0.04074 \pm 0.00066$ | **$0.06502 \pm 0.00093$** |
 | `F-Muon (ω=0.25)` | $0.03838 \pm 0.00157$ | $0.03936 \pm 0.00095$ | $0.06576 \pm 0.00096$ |
-| **`SAGION (c=0.85, K=4)`** | **$0.03698 \pm 0.00133$** | **$0.03940 \pm 0.00120$** | **$0.06503 \pm 0.00093$** |
-| **`SAGION (c=0.80, K=3)`** | $0.03750 \pm 0.00147$ | **$0.03953 \pm 0.00125$** | $0.06516 \pm 0.00095$ |
-| `SAGION (c=0.35, K=3)` | $0.03717 \pm 0.00088$ | $0.04030 \pm 0.00125$ | $0.06597 \pm 0.00096$ |
-| **`SAGION (adap. bal, c_min=0.25)`** | $0.03891 \pm 0.00145$ | $0.03971 \pm 0.00101$ | $0.06562 \pm 0.00094$ |
-| `SAGION (adap. wide, c_min=0.05)` | $0.04113 \pm 0.00100$ | $0.04201 \pm 0.00090$ | **$0.06509 \pm 0.00092$** |
-| `SAGION (c=0.05, K=4)` | $0.04195 \pm 0.00111$ | $0.04339 \pm 0.00092$ | $0.07004 \pm 0.00100$ |
+| **`Sagitta-LMO (c=0.85, K=4)`** | **$0.03698 \pm 0.00133$** | **$0.03940 \pm 0.00120$** | **$0.06503 \pm 0.00093$** |
+| **`Sagitta-LMO (c=0.80, K=3)`** | $0.03750 \pm 0.00147$ | **$0.03953 \pm 0.00125$** | $0.06516 \pm 0.00095$ |
+| `Sagitta-LMO (c=0.35, K=3)` | $0.03717 \pm 0.00088$ | $0.04030 \pm 0.00125$ | $0.06597 \pm 0.00096$ |
+| **`Sagitta-LMO (adap. bal, c_min=0.25)`** | $0.03891 \pm 0.00145$ | $0.03971 \pm 0.00101$ | $0.06562 \pm 0.00094$ |
+| `Sagitta-LMO (adap. wide, c_min=0.05)` | $0.04113 \pm 0.00100$ | $0.04201 \pm 0.00090$ | **$0.06509 \pm 0.00092$** |
+| `Sagitta-LMO (c=0.05, K=4)` | $0.04195 \pm 0.00111$ | $0.04339 \pm 0.00092$ | $0.07004 \pm 0.00100$ |
 | `AdamW` | $0.04965 \pm 0.00095$ | $0.05234 \pm 0.00096$ | $0.07250 \pm 0.00100$ |
 
-**EoS Boundary Explanation:** On high-SNR Transformers (`noise=0.4`), curvature reversals along the Edge of Stability produce negative step-to-step gradient-momentum cosine ($\rho_t \in [-0.36, -0.06]$). Consequently, wide adaptive damping (`c_min=0.05`) contracts the effective step rank excessively (`0.04201` at `d=512`), whereas setting an EoS-safe floor **`SAGION (c_min=0.25)`** recovers `0.03971` (within $0.00043$ of `Muon-NS5` and beating `Muon-PE5 0.04074`), and **`SAGION (c=0.80, K=3)`** achieves **$0.03953$** while running **$16.5\%$ faster per step** on TPU v4. Meanwhile, in the `noise=2.0` Transformer, `SAGION (adap. wide)` ($0.06509$) and `SAGION (c=0.85, K=4)` ($0.06503$) match 5-step Muon identically and beat AdamW ($0.07250$).
+**EoS Boundary Explanation:** On high-SNR Transformers (`noise=0.4`), curvature reversals along the Edge of Stability produce negative step-to-step gradient-momentum cosine ($\rho_t \in [-0.36, -0.06]$). Consequently, wide adaptive damping (`c_min=0.05`) contracts the effective step rank excessively (`0.04201` at `d=512`), whereas setting an EoS-safe floor **`Sagitta-LMO (c_min=0.25)`** recovers `0.03971` (within $0.00043$ of `Muon-NS5` and beating `Muon-PE5 0.04074`), and **`Sagitta-LMO (c=0.80, K=3)`** achieves **$0.03953$** while running **$16.5\%$ faster per step** on TPU v4. Meanwhile, in the `noise=2.0` Transformer, `Sagitta-LMO (adap. wide)` ($0.06509$) and `Sagitta-LMO (c=0.85, K=4)` ($0.06503$) match 5-step Muon identically and beat AdamW ($0.07250$).
 
 ---
 
@@ -140,13 +140,13 @@ Keeping $r\times r$ dual state ($C_k, M_k, P_k$) in `fp32` while running $m\time
 
 | Optimizer Configuration | Median E2E Step (ms) | Min E2E Step (ms) | Speed vs `Muon-NS5` | `d=2048` Loss (330 steps / Wall-Matched) |
 | :--- | :---: | :---: | :---: | :---: |
-| **`SAGION (K=3, c=0.80)`** | **$8.201\text{ ms}$** | $8.195\text{ ms}$ | **$-16.55\%$ (1.20x speed)** | $0.08749$ / **$0.08575$ (400 steps)** |
-| **`SAGION (K=3, c=0.35)`** | **$8.212\text{ ms}$** | $8.186\text{ ms}$ | **$-16.44\%$ (1.20x speed)** | $0.08787$ / **$0.08640$ (400 steps)** |
+| **`Sagitta-LMO (K=3, c=0.80)`** | **$8.201\text{ ms}$** | $8.195\text{ ms}$ | **$-16.55\%$ (1.20x speed)** | $0.08749$ / **$0.08575$ (400 steps)** |
+| **`Sagitta-LMO (K=3, c=0.35)`** | **$8.212\text{ ms}$** | $8.186\text{ ms}$ | **$-16.44\%$ (1.20x speed)** | $0.08787$ / **$0.08640$ (400 steps)** |
 | `Muon-PE5 (K=5)` | $9.824\text{ ms}$ | $9.817\text{ ms}$ | $-0.04\%$ | $0.08849$ |
 | `Muon-NS5 (K=5)` | $9.828\text{ ms}$ | $9.819\text{ ms}$ | baseline (`1.00x`) | $0.08833$ |
 | `F-Muon (K=5, ω=0.25)` | $9.831\text{ ms}$ | $9.824\text{ ms}$ | $+0.03\%$ | $0.08935$ |
-| `SAGION (K=4, c=0.35)` | $10.369\text{ ms}$ | $10.355\text{ ms}$ | $+5.50\%$ | $0.08789$ |
-| `SAGION (K=4, adap. bal)` | $10.453\text{ ms}$ | $10.432\text{ ms}$ | $+6.36\%$ | $0.08790$ (`wide`: **$0.08744$**) |
+| `Sagitta-LMO (K=4, c=0.35)` | $10.369\text{ ms}$ | $10.355\text{ ms}$ | $+5.50\%$ | $0.08789$ |
+| `Sagitta-LMO (K=4, adap. bal)` | $10.453\text{ ms}$ | $10.432\text{ ms}$ | $+6.36\%$ | $0.08790$ (`wide`: **$0.08744$**) |
 
 ---
 
@@ -164,18 +164,20 @@ Every mathematical inequality in [`sagion.md`](../sagion.md) passed exhaustive r
 ![Proposition 3 μP invariance and Theorem 12 coherence verification](plots/mup_invariance.png)
 
 ### 5.2 Machine-Checked Lean 4 Formalization (`formal/`)
-All Definitions (`Def 1`), Propositions (`Prop 1–3`), Lemma (`Lemma 1`), and Theorems (`Theorem 1–12`) in [`sagion.md`](../sagion.md) are formally proved in **Lean 4 (`v4.36.0`)** + Mathlib (`v4.36.0`) across 7 standalone modules (`SagittaPotential.lean`, `NormEquivalence.lean`, `DualityLMO.lean`, `AugmentedPolar.lean`, `LogNewtonCurvature.lean`, `Convergence.lean`, `SNRSeparation.lean`):
-- `lake build Formal` completes cleanly (`exit 0`, `7098` build jobs).
+All Definitions (`Def 1`), Propositions (`Prop 1–3`), Lemma (`Lemma 1`), and Theorems (`Theorem 1–16`) in [`sagion.md`](../sagion.md) are formally proved in **Lean 4 (`v4.36.0`)** + Mathlib (`v4.36.0`) across 9 modules inside [`formal/Formal/`](../formal/Formal/):
+- `lake build Formal` completes cleanly (`exit 0`, `7120` build jobs).
 - `grep -rnE "\b(sorry|admit|axiom)\b" formal/Formal formal/Formal.lean` confirms **zero** unfinished proofs or custom axioms.
-- `#print axioms` across all 51 exported theorems confirms dependence solely on standard axioms `[propext, Classical.choice, Quot.sound]`. See [`formal/THEOREM_MAP.md`](../formal/THEOREM_MAP.md) for exact theorem-to-symbol mappings.
+- `#print axioms` confirms dependence solely on standard Lean foundations (`[propext, Classical.choice, Quot.sound]`). See [`formal/THEOREM_MAP.md`](../formal/THEOREM_MAP.md) for exact theorem-to-symbol mappings.
 
 ---
 
-## 6. Recommended LLM Pretraining Defaults
+## 6. Recommended `Sagitta-LMO` / `FANS` Defaults & Link to `SAGION` / `SAGION+`
 
-1. **Default Matrix Optimizer (`SAGION` Adaptive Balanced for Full LLM Stacks):**
+1. **Monotone `Sagitta-LMO` Adaptive Balanced Configuration (Quadratic & MLP Primitives):**
    - `c_min = 0.25`, `c_max = 0.85`, `rho_half = 0.025`, `momentum alpha = 0.05..0.10` (`beta = 0.90..0.95`), `K = 4` `FANS` minimax quintic iterations, `n_newton = 2` safeguarded log-space Newton updates with `mu0 = min(1, ||S_2||_F^{1/4})` Schatten-8 spectral envelope, `d_K = tr(C_K X_K^T X_K)` trace denominator, and $c_t$-dependent $\mu$P step size $\eta_t = \eta_{\mathrm{Muon}} / \sqrt{c_t(2 - c_t)}$.
-2. **Throughput-Maximal Alternative (`SAGION K=3`, $16.5\%$ Faster Step Time):**
+2. **Throughput-Maximal `Sagitta-LMO` (`K=3`, $16.5\%$ Faster Step Time):**
    - For compute-bound TPU v4 runs dominated by $4{:}1$ SwiGLU/MoE FFN blocks: fix `c = 0.80` with `K = 3` (reusing `S_0 = G_n^T G_n` at step 0), gaining ~16–20% extra optimization steps at iso-FLOP/wall-clock budget.
-3. **TPU / XLA Numerical Precision Contract:**
+3. **Full-Scale LLM Pretraining (`SAGION` & `SAGION+` in [`llm/optimizers.py`](../llm/optimizers.py)):**
+   - Because pure monotone `Sagitta-LMO` cannot attenuate sharp top-Hessian directions on LLM pretraining, full-scale Transformer training composes `FANS` tail-zeroing ($K=6$) with the Band-Pass spectral tilt operator (`SAGION`: `c = 0.90, p = 0.25, delta = 0.05`) and optional role-specialized geometry + MLP row normalization (`SAGION+`).
+4. **TPU / XLA Numerical Precision Contract:**
    - Keep $r\times r$ buffers ($C_k, M_k, P_k$) and scalar `lam`, `tr`, `denom` in **`fp32`** while keeping $m \times r$ skinny products (`G^T G`, `X @ P`) in **native `bf16->fp32` MXU accumulation**. Keep 1D/embedding/lm_head parameters on AdamW / $\ell_2$-$\ell_\infty$ LMOs.

@@ -25,15 +25,15 @@ def main() -> None:
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
 
-    # Key baseline & Phase 2 anchors
+    # Key baseline & Sagitta-LMO sweep anchors
     anchors = [
         ("sweep_m3_pe5_lr025_wd05", "baseline", "Muon-PE5 (lr=0.025, wd=0.05) [Baseline]"),
         ("sweep_m5_pe5_lr035_wd05", "baseline", "Muon-PE5 (lr=0.035, wd=0.05)"),
         ("sweep_m2_pe5_lr015_wd02", "baseline", "Muon-PE5 (lr=0.015, wd=0.02)"),
-        ("sweep_s5_sagion_c85_matched", "sagion_static", "SAGION (c=0.85, K=6, lr=0.025, wd=0.05)"),
-        ("sweep_s6_sagion_c75_hot", "sagion_static", "SAGION (c=0.75, K=6, lr=0.035, wd=0.05)"),
-        ("sweep_s8_sagion_late_anneal", "sagion_static", "SAGION (c=0.95->0.40, K=6)"),
-        ("sweep_s7_sagion_c50_rms", "sagion_static", "SAGION (c=0.50, K=6, RMS-matched)"),
+        ("sweep_s5_sagion_c85_matched", "sagion_static", "Sagitta-LMO (c=0.85, K=6, lr=0.025, wd=0.05)"),
+        ("sweep_s6_sagion_c75_hot", "sagion_static", "Sagitta-LMO (c=0.75, K=6, lr=0.035, wd=0.05)"),
+        ("sweep_s8_sagion_late_anneal", "sagion_static", "Sagitta-LMO (c=0.95->0.40, K=6)"),
+        ("sweep_s7_sagion_c50_rms", "sagion_static", "Sagitta-LMO (c=0.50, K=6, RMS-matched)"),
     ]
     for rn, fam, lbl in anchors:
         p = RESULTS_DIR / rn / "summary.json"

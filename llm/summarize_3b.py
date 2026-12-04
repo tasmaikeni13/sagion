@@ -1,4 +1,4 @@
-"""Analyze Step A + Step B (3-way 3B-token showdown) and generate summary + plots."""
+"""Analyze 125M x 3B-token comparison (Muon-PE5 vs. SAGION vs. SAGION+) and generate summary + plots."""
 
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def main() -> None:
 
     # Trajectory table across common eval steps
     print("=== 0B -> 3B VALIDATION TRAJECTORY ===")
-    hdr = f"{'step':>6} {'tok(B)':>7} | {'Muon-PE5':>10} | {'BP-Uni':>10} {'d(Uni)':>9} | {'BP-Sel':>10} {'d(Sel)':>9}"
+    hdr = f"{'step':>6} {'tok(B)':>7} | {'Muon-PE5':>10} | {'SAGION':>10} {'d(SAG)':>9} | {'SAGION+':>10} {'d(SAG+)':>9}"
     print(hdr)
     print("-" * len(hdr))
     traj_rows = []
@@ -180,8 +180,8 @@ def main() -> None:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.2), dpi=160)
     styles = [
         (run_names[0][0], "#4C566A", "--", 2.1, "Muon-PE5 (lr=0.025)"),
-        (run_names[1][0], "#2E86AB", "-", 2.2, "BP-SAGION Uniform (p=0.25)"),
-        (run_names[2][0], "#D9480F", "-", 2.6, "BP-SAGION Selective + MLP NorMuon"),
+        (run_names[1][0], "#2E86AB", "-", 2.2, "SAGION (c=0.90, p=0.25)"),
+        (run_names[2][0], "#D9480F", "-", 2.6, "SAGION+ (Role-Selective + MLP NorMuon)"),
     ]
 
     # Panel 1: 0.25B -> 3.0B validation loss trajectory (log/linear zoom from step 954 onward)
@@ -194,8 +194,8 @@ def main() -> None:
     # Annotate crossing horizontal line from Muon final
     ax1.axhline(base_final, color="#4C566A", linestyle=":", linewidth=1.2, alpha=0.8)
     for name, color, lbl_short, xy_t in [
-        (run_names[1][0], "#2E86AB", "Uni", (2.36, 2.905)),
-        (run_names[2][0], "#D9480F", "Sel", (1.38, 2.752)),
+        (run_names[1][0], "#2E86AB", "SAGION", (2.36, 2.905)),
+        (run_names[2][0], "#D9480F", "SAGION+", (1.38, 2.752)),
     ]:
         cr = report["runs"][name]["match_muon_final"]
         if cr:
@@ -222,8 +222,8 @@ def main() -> None:
     d_uni = [r["delta_uniform"] * 1000.0 for r in traj_rows if r["step"] >= 954]
     d_sel = [r["delta_selective"] * 1000.0 for r in traj_rows if r["step"] >= 954]
     ax2.axhline(0.0, color="#4C566A", linestyle="--", linewidth=1.3, label="Muon-PE5 Baseline (0 mnats)")
-    ax2.plot(xs_all, d_uni, color="#2E86AB", linewidth=2.2, marker="s", markersize=3.2, label="BP-SAGION Uniform vs. Muon")
-    ax2.plot(xs_all, d_sel, color="#D9480F", linewidth=2.6, marker="o", markersize=3.5, label="BP-SAGION Selective vs. Muon")
+    ax2.plot(xs_all, d_uni, color="#2E86AB", linewidth=2.2, marker="s", markersize=3.2, label="SAGION vs. Muon")
+    ax2.plot(xs_all, d_sel, color="#D9480F", linewidth=2.6, marker="o", markersize=3.5, label="SAGION+ vs. Muon")
     ax2.annotate(
         f"{d_uni[-1]:.2f} mnats\n({sums[run_names[1][0]]['final_val_loss']:.5f})",
         xy=(xs_all[-1], d_uni[-1]),

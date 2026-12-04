@@ -1,4 +1,4 @@
-"""Upgraded FANS-v1 (Schatten-8 Certified Normalization + Adaptive Minimax Polynomials + Fast TPU MXU)."""
+"""FANS (Factored Augmented Newton-Schulz) Oracle: Schatten-8 Certified Normalization, Adaptive Minimax Polynomials, and Fast TPU MXU."""
 
 from __future__ import annotations
 
@@ -27,7 +27,11 @@ FANS_V1_SCHEDULES_WIDE: dict[int, tuple[tuple[float, float, float], ...]] = {
 
 FANS_V1_MU0_THRESH: dict[int, float] = {3: 0.035, 4: 0.018, 5: 0.009}
 
-# Backwards-compatible alias
+# Public schedule aliases
+FANS_SCHEDULES_TIGHT = FANS_V1_SCHEDULES_TIGHT
+FANS_SCHEDULES_WIDE = FANS_V1_SCHEDULES_WIDE
+FANS_MU0_THRESH = FANS_V1_MU0_THRESH
+FANS_SCHEDULES = FANS_V1_SCHEDULES_TIGHT
 FANS_V1_SCHEDULES = FANS_V1_SCHEDULES_TIGHT
 
 
@@ -55,7 +59,7 @@ def fans_v1_jax(
     use_highest_fp32: bool = False,
 ) -> tuple[jax.Array, jax.Array, dict[str, jax.Array]]:
     """
-    FANS-v1 Oracle (Fast Native TPU MXU Edition):
+    FANS Oracle (Fast Native TPU MXU Edition):
       1. Scale-invariant Frobenius pre-normalization: G_n = G / ||G||_F, lam_n = lam / ||G||_F.
       2. Zero-extra-matmul Schatten-8 spectral upper bound from S_0 = G_n^T G_n, S_2 = S_0^2:
            ||G_n||_op^2 <= min(1, sqrt(||S_2||_F)) = ||G_n||_{S_8}^2.
@@ -159,3 +163,6 @@ def fans_v1_jax(
         "polar_trace_frac": polar_frac,
     }
     return lmo, lam_next, info
+
+
+fans_jax = fans_v1_jax

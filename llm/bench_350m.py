@@ -1,4 +1,4 @@
-"""Quick 32-TPU micro-benchmark for 350M Llama architecture & batch size MFU."""
+"""Quick 32-TPU micro-benchmark for 350M Llama architecture & batch size MFU (SAGION / SAGION+ / Sagitta-LMO / Muon)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,11 @@ from jax.sharding import Mesh, NamedSharding, PartitionSpec as P
 
 from llm.model import LlamaConfig, count_params, init_llama_params, theoretical_flops_per_token
 from llm.optimizers import (
-    OptimizerConfig,
+    MuonPE5,
+    NorMuonPE5,
+    SAGION,
+    SAGIONPlus,
+    SagittaLMO,
     build_mup_scales,
     build_role_ids,
     init_aux_state,
@@ -33,7 +37,17 @@ def main() -> None:
     p.add_argument("--batch-per-chip", type=int, default=8)
     p.add_argument("--seq-len", type=int, default=2048)
     p.add_argument("--steps", type=int, default=15)
-    p.add_argument("--opt-type", default="sagion", choices=["muon", "sagion"])
+    p.add_argument(
+        "--optimizer",
+        default=None,
+        choices=["sagion", "sagion+", "sagitta-lmo", "muon", "normuon"],
+        help="High-level optimizer preset (defaults to --opt-type if omitted).",
+    )
+    p.add_argument(
+        "--opt-type",
+        default="sagion",
+        choices=["muon", "normuon", "sagion", "sagion+", "sagion_plus", "sagitta-lmo", "sagitta_lmo"],
+    )
     args = p.parse_args()
 
     jax.distributed.initialize()
@@ -53,16 +67,18 @@ def main() -> None:
         seq_len=args.seq_len,
         use_splash_attn=True,
     )
-    ocfg = OptimizerConfig(
-        opt_type=args.opt_type,
+    opt_choice = (args.optimizer or args.opt_type).strip().lower().replace("_", "-")
+    preset_fn = {
+        "sagion": SAGION,
+        "sagion+": SAGIONPlus,
+        "sagion-plus": SAGIONPlus,
+        "sagitta-lmo": SagittaLMO,
+        "muon": MuonPE5,
+        "normuon": NorMuonPE5,
+    }[opt_choice]
+    ocfg = preset_fn(
         lr=0.015,
         wd=0.05,
-        K=6,
-        c_min=0.90,
-        c_max=0.90,
-        c_schedule_mode="fixed",
-        spec_mode="bandpass" if args.opt_type == "sagion" else "default",
-        tilt_power=0.25,
         warmup_steps=100,
         total_steps=19000,
     )
@@ -127,7 +143,7 @@ def main() -> None:
     if pid == 0:
         print(
             f"[BENCH 350M] d={args.d_model} L={args.n_layers} H={args.n_heads} D={args.head_dim} "
-            f"d_ff={args.d_ff} bpc={args.batch_per_chip} opt={args.opt_type} | "
+            f"d_ff={args.d_ff} bpc={args.batch_per_chip} opt={opt_choice} | "
             f"params={pcounts['total']:,} (hidden={pcounts['matrix_hidden']:,}) | "
             f"compile={compile_s:.1f}s ms/step={ms_step:.2f}ms tok/s={tok_s/1e6:.2f}M MFU={mfu:.2f}% loss={loss_val:.4f}",
             flush=True,

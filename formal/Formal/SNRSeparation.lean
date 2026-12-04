@@ -4,15 +4,15 @@ import Mathlib.Tactic
 /-!
 # Update SNR Amplification Advantage and μP Width-Scaling Theory (Theorem 9 & Proposition 3)
 
-This module formalizes:
+This module formalizes the monotone `Sagitta-LMO` spectral properties:
 * **Theorem 9**:
   1. Near-unit signal preservation: `λ^* < ξ σ`, `(s_i^*)² > (1 + ξ²)⁻¹`, `E_sig > k / (1 + ξ²)`.
   2. Dimension-free noise suppression & SNR gain over Muon:
-     `E_noise ≤ 2(κ - k + k ξ)` and `SNR_SAGION / SNR_Muon > (r - k) / (2(1 + ξ²)(κ - k + k ξ))`.
+     `E_noise ≤ 2(κ - k + k ξ)` and `SNR_{Sagitta-LMO} / SNR_Muon > (r - k) / (2(1 + ξ²)(κ - k + k ξ))`.
   3. Strict separation from F-Muon Minkowski-sum hybrids:
-     `E_noise(F-Muon) ≥ (1 - ω)² (r - k) = Θ(r)` while `E_noise(SAGION) ≤ 2 κ`.
+     `E_noise(F-Muon) ≥ (1 - ω)² (r - k) = Θ(r)` while `E_noise(Sagitta-LMO) ≤ 2 κ`.
 * **Proposition 3**: μP width-scaling laws (aligned `Θ(1)` feature updates, isotropic RMS scaling,
-  RMS-matched Muon drop-in `η_SAGION = η_Muon / √(c(2 - c))`, and fixed-`κ` `O(√(κ / d_in))` vanishing).
+  RMS-matched Muon drop-in `η_{Sagitta-LMO} = η_Muon / √(c(2 - c))`, and fixed-`κ` `O(√(κ / d_in))` vanishing).
 -/
 
 noncomputable section
@@ -280,7 +280,7 @@ theorem theorem9_snr_amplification {r k : ℕ} {g : Fin r → ℝ} {σ ε κ lam
 
 /-- **Theorem 9 Part 3 (Strict Separation Over F-Muon Minkowski-Sum Hybrids):**
 Any F-Muon spectrum `s_i^F ≥ 1 - ω` incurs `E_noise ≥ (1 - ω)² (r - k)` (`Θ(r)`),
-whereas SAGION guarantees `E_noise ≤ β(r, κ)² ≤ 2 κ` unconditionally (`O(1)` in `r`). -/
+whereas `Sagitta-LMO` guarantees `E_noise ≤ β(r, κ)² ≤ 2 κ` unconditionally (`O(1)` in `r`). -/
 theorem theorem9_fmuon_separation {r k : ℕ} (hkr : k ≤ r) {ω κ : ℝ}
     (hω0 : 0 ≤ ω) (hω1 : ω < 1) (hκ0 : 0 ≤ κ) (hκr : κ ≤ r)
     {s_fmuon s_sagion : Fin r → ℝ}
@@ -324,7 +324,7 @@ theorem theorem9_fmuon_separation {r k : ℕ} (hkr : k ≤ r) {ω κ : ℝ}
 /-- **Proposition 3 (μP Width-Scaling Laws):**
 1. Under `η = η₀ √(d_out / d_in)`, aligned updates `η s₁ √(d_in) / √(d_out) = η₀ s₁` stay `Θ(1)`,
    while isotropic RMS is bounded by `η₀ √(c(2-c)) √(r / d_in)` when `κ = c r`.
-2. Setting `η_SAGION = η_Muon / √(c(2-c))` exactly matches Muon's Frobenius energy `η_Muon √r`.
+2. Setting `η_{Sagitta-LMO} = η_Muon / √(c(2-c))` exactly matches Muon's Frobenius energy `η_Muon √r`.
 3. Under fixed intrinsic-rank `κ` and `η = η₀ √(d_out / d_in)`, isotropic RMS decays as `≤ η₀ √(2κ / d_in)`. -/
 theorem prop3_mup_width_scaling {d_in d_out r : ℕ} [NeZero r]
     (hd_in : 0 < d_in) (hd_out : 0 < d_out) (hr : 1 ≤ r)

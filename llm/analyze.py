@@ -71,7 +71,7 @@ def plot_sweep(summary_filename: str = "sweep_summary.json") -> None:
     fig.savefig(PLOTS_DIR / "sweep_val_curves.png")
     plt.close(fig)
 
-    # Diagnostics plot for SAGION arms
+    # Diagnostics plot for Sagitta-LMO / SAGION arms
     fig, axes = plt.subplots(2, 2, figsize=(12.5, 8.0), dpi=200)
     si = 0
     for arm in arms:

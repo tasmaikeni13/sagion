@@ -1,4 +1,4 @@
-"""lm-evaluation-harness integration for BP-SAGION: request cache builder, scorer, and HF cross-check.
+"""lm-evaluation-harness integration for SAGION / SAGION+: request cache builder, scorer, and HF cross-check.
 
 Runs inside `/home/tasma/.venv_eval/bin/python` (CPU PyTorch + official `lm_eval`).
 """

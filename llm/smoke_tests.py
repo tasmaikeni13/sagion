@@ -3,9 +3,9 @@
 Verifies:
   1. Single-chip Pallas SplashAttention fwd+bwd accuracy vs exact fp32 dense causal reference on 125M Llama.
   2. 32-TPU distributed synchronization, deterministic sharding, & ZeRO-1 vs replicated parity.
-  3. Limiting-case continuity: SAGION (c=1.0, K=5, PE5) tracks Muon-PE5 closely.
+  3. Limiting-case continuity: Sagitta-LMO (c=1.0, K=5, PE5) tracks Muon-PE5 closely.
   4. Checkpointing + deletion + disk headroom across all 8 workers.
-  5. Measured TPU v4-64 throughput, MFU, and wall-clock overhead of SAGION (K=3, K=4) vs Muon.
+  5. Measured TPU v4-64 throughput, MFU, and wall-clock overhead of Sagitta-LMO (K=3, K=4) vs Muon.
 """
 
 from __future__ import annotations
@@ -126,7 +126,7 @@ def main() -> None:
     attn_res = json.loads(out_p1)
     print("Attention parity:", json.dumps(attn_res, indent=2), flush=True)
 
-    print("\n=== Smoke Test 2: 32-TPU Limiting-Case Continuity (Muon-PE5 vs SAGION c=1.0 K=5 PE5) + Ckpt Hygiene ===", flush=True)
+    print("\n=== Smoke Test 2: 32-TPU Limiting-Case Continuity (Muon-PE5 vs Sagitta-LMO c=1.0 K=5 PE5) + Ckpt Hygiene ===", flush=True)
     common_25 = [
         "--split", "1b", "--seed", "42", "--seq-len", "2048", "--batch-per-chip", "4",
         "--total-steps", "25", "--warmup-steps", "5", "--log-every", "5",
@@ -158,7 +158,7 @@ def main() -> None:
     )
     assert step0_val_diff < 1e-5, f"Non-deterministic init/val data! diff={step0_val_diff}"
     assert step1_train_diff < 1e-5, f"Non-deterministic train data! diff={step1_train_diff}"
-    assert final_val_diff < 0.05, f"SAGION c=1.0 diverged from Muon-PE5! diff={final_val_diff}"
+    assert final_val_diff < 0.05, f"Sagitta-LMO c=1.0 diverged from Muon-PE5! diff={final_val_diff}"
 
     print("\n=== Smoke Test 3: 32-TPU Health, Stability & Throughput / MFU Benchmark ===", flush=True)
     bench_cfgs = [
